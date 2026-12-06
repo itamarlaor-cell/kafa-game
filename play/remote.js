@@ -1,0 +1,245 @@
+/* משחק משותף בקישור — צד המטפל.
+   מוסיפים לכל משחק שורה אחת לפני הקוד של המשחק:  <script src="remote.js"></script>
+   המשחק משודר כוידאו לילד, והלחיצות של הילד מגיעות למשחק כאילו המטפל לחץ. */
+(function(){
+'use strict';
+const Q=new URLSearchParams(location.search);
+const SIG=Q.get('sig');                       // שרת היכרות מקומי לבדיקות בלבד
+const ICE=[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}];
+const OUT_W=1280, FPS=30, BITRATE=3000000;
+
+/* ---------- צלילים: כל מה שמתנגן במשחק נשלח גם לילד ---------- */
+const AUD=new Map();                          // הקשר שמע -> יעד שידור
+const origConnect=AudioNode.prototype.connect;
+function sinkFor(ctx){let d=AUD.get(ctx);if(!d){try{d=ctx.createMediaStreamDestination();AUD.set(ctx,d);}catch(e){return null;}
+  // צליל חדש נוצר אחרי שהילד כבר מחובר: מחדשים את השידור כדי שיכלול אותו
+  setTimeout(()=>{try{if(window.RemotePlay&&window.RemotePlay._renew)window.RemotePlay._renew();}catch(e){}},50);}return d;}
+AudioNode.prototype.connect=function(dest,...rest){
+  const r=origConnect.call(this,dest,...rest);
+  try{if(dest instanceof AudioDestinationNode){const s=sinkFor(dest.context);if(s)origConnect.call(this,s);}}catch(e){}
+  return r;
+};
+
+/* ---------- עזרים ---------- */
+function peerOpts(){
+  const o={config:{iceServers:ICE},debug:0};
+  if(SIG){const [h,p]=SIG.split(':');Object.assign(o,{host:h,port:+p||9000,path:'/',secure:false});}
+  return o;
+}
+function rid(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';const b=crypto.getRandomValues(new Uint8Array(6));for(const x of b)s+=a[x%a.length];return s;}
+function el(t,css,txt){const e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e;}
+
+/* ---------- אזור המשחק: הקנבס הגדול ביותר וכל מה שמעליו ---------- */
+function region(){
+  let best=null,ba=0;
+  for(const c of document.querySelectorAll('canvas')){if(c===comp||c===mark)continue;const r=c.getBoundingClientRect();const a=r.width*r.height;if(a>ba){ba=a;best=r;}}
+  return best;
+}
+
+/* ---------- ציור משולב לשידור ---------- */
+let comp=null,cctx=null,mark=null,mctx=null,stream=null,raf=0,lastDraw=0;
+const ME={x:-1,y:-1,t:0}, KID={x:-1,y:-1,t:0,down:false,taps:[]};
+function startComposite(){
+  const r=region(); if(!r) return null;
+  comp=document.createElement('canvas');
+  comp.width=OUT_W; comp.height=Math.round(OUT_W*r.height/r.width/2)*2;
+  cctx=comp.getContext('2d');
+  const loop=()=>{
+    raf=requestAnimationFrame(loop);
+    const tn=performance.now(); if(tn-lastDraw<1000/FPS-4) return; lastDraw=tn;
+    const R=region(); if(!R) return;
+    const sx=comp.width/R.width, sy=comp.height/R.height;
+    cctx.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';
+    cctx.fillRect(0,0,comp.width,comp.height);
+    for(const c of document.querySelectorAll('canvas')){
+      if(c===comp||c===mark)continue;
+      const q=c.getBoundingClientRect(); if(q.width<2||q.height<2)continue;
+      if(getComputedStyle(c).display==='none'||getComputedStyle(c).visibility==='hidden')continue;
+      try{cctx.drawImage(c,(q.left-R.left)*sx,(q.top-R.top)*sy,q.width*sx,q.height*sy);}catch(e){}
+    }
+    // תיבות טקסט (למשל שם) מצוירות גם הן, כדי שהילד יראה אותן
+    for(const inp of document.querySelectorAll('input,textarea')){
+      const cs=getComputedStyle(inp);if(cs.display==='none'||cs.visibility==='hidden'||inp.type==='hidden')continue;
+      if(inp.closest('.rp-p'))continue;
+      const q=inp.getBoundingClientRect();if(q.width<4||q.height<4)continue;
+      const x=(q.left-R.left)*sx,y=(q.top-R.top)*sy,w=q.width*sx,h=q.height*sy,rad=Math.min(h/2,(parseFloat(cs.borderTopLeftRadius)||0)*sy);
+      const bw=(parseFloat(cs.borderTopWidth)||0)*sy;
+      cctx.save();cctx.beginPath();cctx.roundRect?cctx.roundRect(x,y,w,h,rad):cctx.rect(x,y,w,h);
+      cctx.fillStyle=cs.backgroundColor;cctx.fill();if(bw){cctx.lineWidth=bw;cctx.strokeStyle=cs.borderTopColor;cctx.stroke();}
+      const txt=inp.value||inp.placeholder||'';const fsz=(parseFloat(cs.fontSize)||16)*sy;
+      cctx.font=cs.fontWeight+' '+fsz+'px '+cs.fontFamily;cctx.fillStyle=inp.value?cs.color:'#c9a9b6';cctx.textAlign='center';cctx.textBaseline='middle';cctx.direction='rtl';
+      cctx.fillText(txt,x+w/2,y+h/2,w-2*bw-8);cctx.restore();
+    }
+    // הסמן של המטפל, כדי שהילד יראה לאן מצביעים
+    if(performance.now()-ME.t<4000&&ME.x>=R.left&&ME.x<=R.right&&ME.y>=R.top&&ME.y<=R.bottom){
+      const x=(ME.x-R.left)*sx,y=(ME.y-R.top)*sy;
+      cctx.save();cctx.globalAlpha=.85;cctx.lineWidth=5;cctx.strokeStyle='#fff';cctx.fillStyle='rgba(65,140,255,.55)';
+      cctx.beginPath();cctx.arc(x,y,16,0,7);cctx.fill();cctx.stroke();cctx.restore();
+    }
+    drawKidMark(R);
+  };
+  loop();
+  const vs=comp.captureStream(FPS);
+  const tracks=[...vs.getVideoTracks()];
+  try{tracks[0].contentHint='motion';}catch(e){}
+  for(const d of AUD.values())for(const t of d.stream.getAudioTracks())tracks.push(t);
+  return new MediaStream(tracks);
+}
+function ensureAudioTracks(){if(!stream)return;for(const d of AUD.values())for(const t of d.stream.getAudioTracks())if(!stream.getTrackById(t.id))stream.addTrack(t);}
+
+/* ---------- סימון של הילד על המסך של המטפל ---------- */
+function makeMark(){
+  mark=el('canvas','position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:99998');
+  document.body.appendChild(mark);mctx=mark.getContext('2d');
+}
+function drawKidMark(R){
+  if(!mark)return;
+  const w=innerWidth,h=innerHeight;if(mark.width!==w||mark.height!==h){mark.width=w;mark.height=h;}
+  mctx.clearRect(0,0,w,h);
+  const now=performance.now();
+  KID.taps=KID.taps.filter(t=>now-t.t<600);
+  for(const t of KID.taps){const k=(now-t.t)/600;mctx.save();mctx.globalAlpha=1-k;mctx.lineWidth=6;mctx.strokeStyle='#ff8a00';mctx.beginPath();mctx.arc(t.x,t.y,18+40*k,0,7);mctx.stroke();mctx.restore();}
+  if(now-KID.t<4000&&KID.x>=0){
+    mctx.save();mctx.lineWidth=5;mctx.strokeStyle='#fff';mctx.fillStyle=KID.down?'rgba(255,138,0,.85)':'rgba(255,138,0,.55)';
+    mctx.beginPath();mctx.arc(KID.x,KID.y,KID.down?20:16,0,7);mctx.fill();mctx.stroke();mctx.restore();
+  }
+}
+addEventListener('pointermove',e=>{if(e.isTrusted){ME.x=e.clientX;ME.y=e.clientY;ME.t=performance.now();}},true);
+addEventListener('pointerdown',e=>{if(e.isTrusted){ME.x=e.clientX;ME.y=e.clientY;ME.t=performance.now();}},true);
+
+/* ---------- הלחיצות של הילד נכנסות למשחק ---------- */
+let kidTarget=null;
+function fire(type,x,y){
+  const R=region();if(!R)return;
+  const cx=R.left+x*R.width, cy=R.top+y*R.height;
+  KID.x=cx;KID.y=cy;KID.t=performance.now();
+  let t=(type==='m'&&kidTarget&&KID.down)?kidTarget:document.elementFromPoint(cx,cy);
+  if(!t)return;
+  const base={bubbles:true,cancelable:true,composed:true,clientX:cx,clientY:cy,screenX:cx,screenY:cy,pointerId:77,pointerType:'mouse',isPrimary:false,view:window};
+  if(type==='d'){
+    kidTarget=t;KID.down=true;KID.taps.push({x:cx,y:cy,t:performance.now()});
+    t.dispatchEvent(new PointerEvent('pointerdown',{...base,button:0,buttons:1}));
+    t.dispatchEvent(new MouseEvent('mousedown',{...base,button:0,buttons:1}));
+    if(t.tagName==='INPUT'||t.tagName==='TEXTAREA'){try{t.focus();}catch(e){}}
+  }else if(type==='m'){
+    t.dispatchEvent(new PointerEvent('pointermove',{...base,button:-1,buttons:KID.down?1:0}));
+    t.dispatchEvent(new MouseEvent('mousemove',{...base,buttons:KID.down?1:0}));
+  }else if(type==='u'){
+    const down=kidTarget;KID.down=false;kidTarget=null;
+    t.dispatchEvent(new PointerEvent('pointerup',{...base,button:0,buttons:0}));
+    t.dispatchEvent(new MouseEvent('mouseup',{...base,button:0,buttons:0}));
+    if(down&&(down===t||down.contains(t)))t.dispatchEvent(new MouseEvent('click',{...base,button:0}));
+  }
+}
+
+/* ---------- חיבור ---------- */
+let peer=null,room=null,conn=null,call=null,latency=0,state='off',pingT=0;
+function setState(s){state=s;render();}
+function openRoom(){
+  if(peer)return;
+  room=sessionStorage.getItem('rp-room')||rid();
+  try{sessionStorage.setItem('rp-room',room);}catch(e){}
+  if(!stream)stream=startComposite();
+  makeMarkOnce();
+  connectPeer(0);
+}
+function makeMarkOnce(){if(!mark)makeMark();}
+function connectPeer(tries){
+  setState('opening');
+  peer=new Peer('mpb-'+room,peerOpts());
+  peer.on('open',()=>setState(conn&&conn.open?'live':'waiting'));
+  peer.on('error',err=>{
+    if(err&&err.type==='unavailable-id'&&tries<15){try{peer.destroy();}catch(e){}peer=null;setTimeout(()=>connectPeer(tries+1),1500);return;}
+    if(err&&(err.type==='network'||err.type==='server-error'||err.type==='socket-error'||err.type==='socket-closed')){setState('retry');setTimeout(()=>{try{if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();}catch(e){}},2000);return;}
+  });
+  peer.on('disconnected',()=>{if(state!=='off'){setState(conn&&conn.open?'live':'retry');setTimeout(()=>{try{if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();}catch(e){}},1500);}});
+  peer.on('connection',c=>{
+    if(conn&&conn.open&&conn.peer!==c.peer){try{conn.close();}catch(e){}}
+    conn=c;
+    c.on('open',()=>{setState('live');startCall(c.peer);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);});
+    c.on('data',onData);
+    c.on('close',()=>{if(conn===c){conn=null;KID.t=0;setState(state==='off'?'off':'waiting');}});
+  });
+}
+function startCall(id){
+  ensureAudioTracks();
+  if(call){try{call.close();}catch(e){}}
+  call=peer.call(id,stream,{sdpTransform:sdpBoost});
+  call.on('error',()=>{});
+  const tune=()=>{const pc=call&&call.peerConnection;if(!pc){return setTimeout(tune,200);}window.__pc=pc;
+    for(const s of pc.getSenders()){if(s.track&&s.track.kind==='video'){const p=s.getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];p.encodings[0].maxBitrate=BITRATE;p.encodings[0].maxFramerate=FPS;p.degradationPreference='maintain-resolution';s.setParameters(p).catch(()=>{});}}};
+  tune();
+}
+// מתחילים מאיכות גבוהה במקום לטפס לאט מאיכות נמוכה
+function sdpBoost(sdp){
+  return sdp.replace(/a=fmtp:(\d+) (.*)\r\n/g,(line,pt,params)=>{
+    if(!/x-google-start-bitrate/.test(params)&&new RegExp('a=rtpmap:'+pt+' (VP8|VP9|H264|AV1)/').test(sdp))return 'a=fmtp:'+pt+' '+params+';x-google-start-bitrate=2000;x-google-min-bitrate=600\r\n';
+    return line;
+  }).replace(/a=rtpmap:(\d+) VP8\/90000\r\n(?![\s\S]*a=fmtp:\1 )/g,(l,pt)=>l+'a=fmtp:'+pt+' x-google-start-bitrate=2000;x-google-min-bitrate=600\r\n');
+}
+function onData(m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='d'||m.t==='m'||m.t==='u'){if(typeof m.x==='number'&&typeof m.y==='number')fire(m.t,Math.min(1,Math.max(0,m.x)),Math.min(1,Math.max(0,m.y)));}
+  else if(m.t==='ping'){conn&&conn.send({t:'pong',s:m.s});}
+  else if(m.t==='lat'){latency=+m.v||0;render();}
+  else if(m.t==='again'){startCall(conn.peer);}
+}
+function endRoom(){
+  state='off';
+  try{conn&&conn.send({t:'bye'});}catch(e){}
+  setTimeout(()=>{try{call&&call.close();}catch(e){}try{conn&&conn.close();}catch(e){}try{peer&&peer.destroy();}catch(e){}peer=null;conn=null;call=null;},150);
+  try{sessionStorage.removeItem('rp-room');}catch(e){}
+  room=null;KID.t=0;
+  if(raf){cancelAnimationFrame(raf);raf=0;}
+  if(stream){for(const t of stream.getVideoTracks())t.stop();stream=null;}
+  if(mark){mark.remove();mark=null;}
+  render();
+}
+function link(){
+  const base=new URL('join.html',location.href);
+  base.searchParams.set('r',room);
+  if(SIG)base.searchParams.set('sig',SIG);
+  return base.href;
+}
+
+/* ---------- לוח קטן אצל המטפל ---------- */
+let btn,panel,stTxt,linkTxt,copyB,endB;
+function ui(){
+  const css=document.createElement('style');
+  css.textContent=`.rp-b{position:fixed;z-index:99999;left:10px;bottom:10px;font:700 15px "Noto Sans Hebrew",Arial,sans-serif;direction:rtl;border:0;border-radius:999px;padding:9px 16px;background:rgba(74,38,56,.82);color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.rp-b:hover{background:rgba(74,38,56,.95)}
+.rp-p{position:fixed;z-index:99999;left:10px;bottom:60px;width:310px;max-width:calc(100vw - 20px);box-sizing:border-box;background:#fffaf3;color:#4a2638;border-radius:18px;padding:14px;font:600 15px "Noto Sans Hebrew",Arial,sans-serif;direction:rtl;box-shadow:0 6px 24px rgba(0,0,0,.3);display:none}
+.rp-p input{width:100%;box-sizing:border-box;font:14px monospace;direction:ltr;padding:8px;border:2px solid #e2c9d4;border-radius:10px;margin:8px 0;user-select:text;-webkit-user-select:text}
+.rp-p button{font:700 15px "Noto Sans Hebrew",Arial,sans-serif;border:0;border-radius:12px;padding:9px 12px;cursor:pointer;margin-left:6px}
+.rp-c{background:#f2477a;color:#fff}.rp-e{background:#eee;color:#4a2638}
+.rp-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:6px;vertical-align:middle}`;
+  document.head.appendChild(css);
+  btn=el('button');btn.className='rp-b';btn.textContent='הזמן ילד';
+  btn.onclick=()=>{if(state==='off')openRoom();panel.style.display=panel.style.display==='block'?'none':'block';render();};
+  panel=el('div');panel.className='rp-p';
+  stTxt=el('div');linkTxt=el('input');linkTxt.readOnly=true;
+  copyB=el('button',null,'העתק קישור');copyB.className='rp-c';
+  copyB.onclick=async()=>{try{await navigator.clipboard.writeText(linkTxt.value);copyB.textContent='הועתק ✓';}catch(e){linkTxt.select();document.execCommand('copy');copyB.textContent='הועתק ✓';}setTimeout(()=>copyB.textContent='העתק קישור',1500);};
+  endB=el('button',null,'סיום שיתוף');endB.className='rp-e';
+  endB.onclick=()=>{endRoom();panel.style.display='none';};
+  panel.append(stTxt,linkTxt,copyB,endB);
+  document.body.append(btn,panel);
+  linkTxt.onclick=()=>linkTxt.select();
+}
+function render(){
+  if(!btn)return;
+  const map={off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
+  const [c,t]=map[state]||map.off;
+  stTxt.textContent='';const d=el('span');d.className='rp-dot';d.style.background=c;stTxt.append(d,document.createTextNode(t+(state==='live'&&latency?`  ·  השהיה ${(latency/1000).toFixed(2)} שנ׳`:'')));
+  linkTxt.value=room?link():'';
+  btn.textContent=state==='off'?'הזמן ילד':(state==='live'?'● ילד מחובר':'● שיתוף פתוח');
+  btn.style.background=state==='live'?'rgba(43,150,100,.9)':'';
+}
+if(document.readyState==='loading')addEventListener('DOMContentLoaded',ui);else ui();
+
+// כשהמטפל מרענן, החדר נפתח מחדש עם אותו קוד והילד חוזר לבד
+addEventListener('load',()=>{if(sessionStorage.getItem('rp-room'))setTimeout(openRoom,300);});
+addEventListener('pagehide',()=>{try{peer&&peer.destroy();}catch(e){}});
+
+window.RemotePlay={open:openRoom,end:endRoom,get state(){return state;},get link(){return room?link():'';},get latency(){return latency;},_renew(){if(stream&&conn&&conn.open){ensureAudioTracks();startCall(conn.peer);}}};
+})();
