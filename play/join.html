@@ -30,8 +30,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 <div id="start"><h1>משחקים ביחד!</h1><button id="go">התחל ▶</button></div>
 <div id="dg" style="position:fixed;bottom:12px;right:12px;font-size:12px;opacity:.55;direction:rtl;pointer-events:none"></div>
 <div id="end">המשחק הסתיים. תודה ששיחקת! 🎉</div>
-<script src="peerjs.min.js"></script>
-<script src="net.js"></script>
+<script src="peerjs.min.js?v=3"></script>
+<script src="net.js?v=3"></script>
 <script>
 'use strict';
 const Q=new URLSearchParams(location.search), ROOM=(Q.get('r')||'').replace(/[^a-z0-9]/g,''), SIG=Q.get('sig');
