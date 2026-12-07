@@ -5,7 +5,7 @@
 'use strict';
 const Q=new URLSearchParams(location.search);
 const SIG=Q.get('sig');                       // שרת היכרות מקומי לבדיקות בלבד
-let ICE=null;
+let ICE=null,linkKey='';
 const OUT_W=1280, FPS=30, BITRATE=2000000;
 
 /* ---------- צלילים: כל מה שמתנגן במשחק נשלח גם לילד ---------- */
@@ -147,6 +147,7 @@ function makeMarkOnce(){if(!mark)makeMark();}
 async function connectPeer(tries){
   setState('opening');
   if(!ICE)ICE=window.RP_NET?await RP_NET.iceServers():[{urls:'stun:stun.l.google.com:19302'}];
+  if(!linkKey&&window.RP_NET&&RP_NET.packForLink&&!Q.get('turn')&&!Q.get('noturn')){try{linkKey=await RP_NET.packForLink();}catch(e){}}
   peer=new Peer('mpb-'+room,peerOpts());
   peer.on('open',()=>setState(conn&&conn.open?'live':'waiting'));
   peer.on('error',err=>{
@@ -197,10 +198,11 @@ function endRoom(){
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','5');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','6');
   base.searchParams.set('r',room);
   if(SIG)base.searchParams.set('sig',SIG);
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
+  if(linkKey)base.searchParams.set('k',linkKey);
   return base.href;
 }
 
@@ -234,7 +236,7 @@ function render(){
   const map={off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],joining:['#f5b301','הילד מתחבר…'],stuck:['#e04848','הילד לא מצליח להתחבר מהרשת שלו — כדאי לעבור לשיתוף מסך רגיל'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
   const [c,t]=map[state]||map.off;
   stTxt.textContent='';const d=el('span');d.className='rp-dot';d.style.background=c;stTxt.append(d,document.createTextNode(t+(state==='live'&&latency?`  ·  השהיה ${(latency/1000).toFixed(2)} שנ׳`:'')));
-  linkTxt.value=room?link():'';
+  linkTxt.value=room&&state!=='opening'?link():'';
   btn.textContent=state==='off'?'הזמן ילד':(state==='live'?'● ילד מחובר':'● שיתוף פתוח');
   btn.style.background=state==='live'?'rgba(43,150,100,.9)':'';
 }
