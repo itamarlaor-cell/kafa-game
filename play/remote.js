@@ -133,7 +133,7 @@ function fire(type,x,y){
 }
 
 /* ---------- חיבור ---------- */
-let peer=null,room=null,conn=null,call=null,latency=0,state='off',pingT=0;
+let peer=null,room=null,conn=null,call=null,latency=0,state='off',pingT=0,joinT=0,joinTO=0;
 function setState(s){state=s;render();}
 function openRoom(){
   if(peer)return;
@@ -156,10 +156,10 @@ async function connectPeer(tries){
   peer.on('disconnected',()=>{if(state!=='off'){setState(conn&&conn.open?'live':'retry');setTimeout(()=>{try{if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();}catch(e){}},1500);}});
   peer.on('connection',c=>{
     if(conn&&conn.open&&conn.peer!==c.peer){try{conn.close();}catch(e){}}
-    conn=c;if(state!=='live')setState('joining');
-    c.on('open',()=>{setState('live');startCall(c.peer);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);});
+    conn=c;if(state!=='live'&&state!=='joining'&&state!=='stuck'){setState('joining');joinT=performance.now();clearTimeout(joinTO);joinTO=setTimeout(()=>{if(state==='joining')setState('stuck');},25000);}
+    c.on('open',()=>{clearTimeout(joinTO);setState('live');startCall(c.peer);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);});
     c.on('data',onData);
-    c.on('close',()=>{if(conn===c){conn=null;KID.t=0;setState(state==='off'?'off':'waiting');}});
+    c.on('close',()=>{if(conn===c){conn=null;KID.t=0;if(state==='live'||state==='off')setState(state==='off'?'off':'waiting');}});
   });
 }
 function startCall(id){
@@ -197,7 +197,7 @@ function endRoom(){
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','3');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','4');
   base.searchParams.set('r',room);
   if(SIG)base.searchParams.set('sig',SIG);
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
@@ -230,7 +230,8 @@ function ui(){
 }
 function render(){
   if(!btn)return;
-  const map={off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],joining:['#f5b301','הילד מתחבר…'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
+  if(state==='stuck'&&panel)panel.style.display='block';
+  const map={off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],joining:['#f5b301','הילד מתחבר…'],stuck:['#e04848','הילד לא מצליח להתחבר מהרשת שלו — כדאי לעבור לשיתוף מסך רגיל'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
   const [c,t]=map[state]||map.off;
   stTxt.textContent='';const d=el('span');d.className='rp-dot';d.style.background=c;stTxt.append(d,document.createTextNode(t+(state==='live'&&latency?`  ·  השהיה ${(latency/1000).toFixed(2)} שנ׳`:'')));
   linkTxt.value=room?link():'';
