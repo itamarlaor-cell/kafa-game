@@ -43,7 +43,7 @@ const LAG=+(Q.get('lag')||0); // לבדיקות בלבד: מדמה מרחק
 function tx(m){if(!conn||!conn.open)return;if(LAG){const c=conn;setTimeout(()=>{try{c.open&&c.send(m);}catch(e){}},LAG);}else conn.send(m);}
 
 function status(t,c,hide){if(gaveUp&&!/מחובר$/.test(t))return;stTxt.textContent=t;dot.style.background=c;st.style.opacity=hide?0:1;RT.state=t;}
-let ICE=null,tries=0,stageT=0,since=0,gaveUp=false,CT=new Set(),ICEST='';
+let ICE=null,tries=0,stageT=0,since=0,gaveUp=false,CT=new Set(),ICEST='',ERRS=[];
 // דיווח קצר (בלי פרטים מזהים) כדי שאפשר יהיה לראות איפה החיבור נתקע
 function rep(o){try{o.turn=(ICE||[]).some(x=>x.username)?1:0;o.tries=tries;fetch('https://games-relay.itamarlaor-587.workers.dev/?j='+encodeURIComponent(JSON.stringify(o)),{cache:'no-store'}).catch(()=>{});}catch(e){}}const dg=document.getElementById('dg');
 function stage(code,txt){dg.textContent=code+(tries>1?' · ניסיון '+tries:'');RT.stage=code;if(txt)status(txt,'#f5b301');}
@@ -82,6 +82,7 @@ async function connect(){
     c.on('stream',s=>{v.srcObject=s;v.muted=!started;v.play().catch(()=>{});lastVideo=performance.now();});
   });
   me.on('error',e=>{
+    try{ERRS.push((e&&e.type||'?')+':'+String(e&&e.message||'').slice(0,60));if(ERRS.length>4)ERRS.shift();}catch(_){}
     if(ended||peer!==me)return;
     clearTimeout(stageT);
     if(e&&e.type==='peer-unavailable'){tries=0;stage('ממתין למטפל','מחכים שהמטפל יפתח את המשחק…');}
@@ -90,7 +91,7 @@ async function connect(){
   });
   me.on('disconnected',()=>{if(!ended&&peer===me&&(!conn||!conn.open))setTimeout(()=>{if(peer===me)connect();},1500);});
 }
-setInterval(()=>{if(started&&since&&!gaveUp&&!(conn&&conn.open)&&RT.stage!=='ממתין למטפל'&&performance.now()-since>25000){gaveUp=true;document.getElementById('slow').style.display='flex';rep({ev:'stuck',stage:RT.stage,cand:[...CT].join(','),ice:ICEST});}},1000);
+setInterval(()=>{if(started&&since&&!gaveUp&&!(conn&&conn.open)&&RT.stage!=='ממתין למטפל'&&performance.now()-since>25000){gaveUp=true;document.getElementById('slow').style.display='flex';rep({ev:'stuck',stage:RT.stage,cand:[...CT].join(','),ice:ICEST,err:ERRS});}},1000);
 setInterval(()=>{if(conn&&conn.open){tx({t:'ping',s:performance.now()});if(RT.rtt)tx({t:'lat',v:Math.round(RT.rtt)});}},2000);
 // אם התמונה קפאה הרבה זמן, מבקשים שידור חדש
 setInterval(()=>{if(!conn||!conn.open||!v.srcObject)return;const q=v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality();const f=q?q.totalVideoFrames:0;if(f!==RT.frames){RT.frames=f;lastVideo=performance.now();}else if(performance.now()-lastVideo>6000){lastVideo=performance.now();tx({t:'again'});}},1000);
