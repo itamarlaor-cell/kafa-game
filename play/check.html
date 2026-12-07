@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>בדיקת חיבור</title>
+<style>
+body{margin:0;background:#2a1822;color:#fffaf3;font-family:"Noto Sans Hebrew",Arial,sans-serif;padding:24px}
+h1{font-size:28px;margin:0 0 18px}
+.row{display:flex;gap:12px;align-items:center;font-size:22px;font-weight:700;margin:12px 0;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.07)}
+.b{width:22px;height:22px;border-radius:50%;background:#f5b301;flex:none}
+.ok .b{background:#2bb673}.bad .b{background:#e04848}
+small{display:block;font-size:14px;opacity:.7;font-weight:400;direction:ltr;text-align:right}
+#sum{margin-top:20px;font-size:20px;line-height:1.5}
+</style>
+</head>
+<body>
+<h1>בדיקת חיבור — צלמו את המסך הזה כשהבדיקה מסתיימת</h1>
+<div id="list"></div>
+<div id="sum">בודק…</div>
+<script src="net.js?v=6"></script>
+<script>
+'use strict';
+const L=document.getElementById('list');
+function row(name){const d=document.createElement('div');d.className='row';d.innerHTML='<span class="b"></span><span></span>';d.lastChild.textContent=name+' …';L.appendChild(d);
+  return (ok,detail)=>{d.className='row '+(ok?'ok':'bad');d.lastChild.textContent=name+(ok?' ✓':' ✗');if(detail){const s=document.createElement('small');s.textContent=detail;d.lastChild.appendChild(s);}};}
+async function timed(p,ms){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);}
+async function gather(servers,policy,ms){
+  const pc=new RTCPeerConnection({iceServers:servers,iceTransportPolicy:policy});pc.createDataChannel('x');
+  const types=new Set();pc.onicecandidate=e=>{if(e.candidate)types.add(e.candidate.type+(e.candidate.relayProtocol?'/'+e.candidate.relayProtocol:''));};
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise(r=>{const t=setTimeout(r,ms);pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r();}};});
+  pc.close();return [...types];
+}
+(async()=>{
+  const res={};
+  let f=row('1. שרת ההיכרות');
+  try{const r=await timed(fetch('https://0.peerjs.com/peerjs/id?ts='+Date.now(),{cache:'no-store'}),6000);res.sig=r.ok;f(r.ok,'0.peerjs.com '+r.status);}catch(e){res.sig=false;f(false,'0.peerjs.com '+e.message);}
+  f=row('2. הכתובת של שרת הממסר');
+  try{const r=await timed(fetch('https://games-relay.itamarlaor-587.workers.dev/',{cache:'no-store'}),6000);res.worker=r.ok;f(r.ok,'workers.dev '+r.status);}catch(e){res.worker=false;f(false,'workers.dev '+e.message);}
+  f=row('3. חיבור ישיר');
+  try{const t=await gather([{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}],'all',5000);res.direct=t.includes('srflx');f(res.direct,t.join(', ')||'none');}catch(e){res.direct=false;f(false,e.message);}
+  f=row('4. שרת הממסר');
+  try{const ice=(await RP_NET.iceServers()).filter(s=>s.username);
+    if(!ice.length){res.relay=false;f(false,'no credentials');}
+    else{const t=await gather(ice,'relay',7000);res.relay=t.length>0;f(res.relay,t.join(', ')||'none');}}catch(e){res.relay=false;f(false,e.message);}
+  const s=document.getElementById('sum');
+  s.textContent=(res.sig&&res.relay)?'הכול תקין ✓ החיבור אמור לעבוד מהרשת הזאת.':'נמצאה חסימה ברשת הזאת. שלחו צילום מסך של הדף הזה.';
+  s.textContent+='  ·  '+navigator.userAgent.replace(/^Mozilla\/5\.0 /,'').slice(0,80);
+})();
+</script>
+</body>
+</html>
