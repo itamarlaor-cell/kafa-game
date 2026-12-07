@@ -27,12 +27,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 <canvas id="fx"></canvas>
 <div id="st"><i></i><span>מתחבר…</span></div>
 <button id="fs">מסך מלא</button>
+<button id="kb" style="display:none;position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:4;font:800 20px inherit;font-family:inherit;border:0;border-radius:999px;padding:10px 22px;background:#f2477a;color:#fff;box-shadow:0 4px 0 #b52458;cursor:pointer">⌨️ מקלדת</button>
+<input id="ki" autocomplete="off" autocapitalize="off" spellcheck="false" style="position:fixed;left:-500px;top:40%;width:200px;opacity:0;font-size:16px" dir="auto">
 <div id="start"><h1>משחקים ביחד!</h1><button id="go">התחל ▶</button></div>
 <div id="dg" style="position:fixed;bottom:12px;right:12px;font-size:12px;opacity:.55;direction:rtl;pointer-events:none"></div>
 <div id="slow" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(42,24,34,.94);z-index:5;text-align:center;padding:24px;font-size:clamp(20px,4vw,30px);font-weight:800"><div>לא מצליחים להתחבר מהרשת הזאת 😕</div><div style="font-size:.7em;font-weight:600;opacity:.85">ממשיכים לנסות ברקע. אפשר בינתיים לשחק בשיתוף מסך רגיל.</div></div>
 <div id="end">המשחק הסתיים. תודה ששיחקת! 🎉</div>
-<script src="net.js?v=8"></script>
-<script src="sigc.js?v=8"></script>
+<script src="net.js?v=9"></script>
+<script src="sigc.js?v=9"></script>
 <script>
 'use strict';
 const Q=new URLSearchParams(location.search), ROOM=(Q.get('r')||'').replace(/[^a-z0-9]/g,''), SIG=Q.get('sig');
@@ -90,6 +92,7 @@ async function onSig(m){
       if(d.readyState==='open')onOpen(p);
       d.onmessage=ev=>{let m2;try{m2=JSON.parse(ev.data);}catch(_){return;}const run=m=>{
         if(m.t==='pong'){const r=performance.now()-m.s;rtts.push(r);if(rtts.length>10)rtts.shift();RT.rtt=rtts.reduce((a,b)=>a+b,0)/rtts.length;}
+        else if(m.t==='kb'){kbShow(!!m.on);}
         else if(m.t==='bye'){ended=true;document.getElementById('end').style.display='flex';closePc();sig&&sig.stop();}
       };if(LAG)setTimeout(()=>run(m2),LAG);else run(m2);};
       d.onclose=()=>{if(pc!==p||ended)return;conn=null;status('החיבור נותק — מתחבר שוב…','#e04848');setTimeout(()=>{if(pc===p)connect();},1200);};
@@ -136,6 +139,21 @@ pad.addEventListener('pointermove',e=>{if(!started)return;const now=performance.
 const up=e=>{if(!down)return;down=false;send('u',e);};
 pad.addEventListener('pointerup',up);pad.addEventListener('pointercancel',up);
 pad.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ---------- מקלדת ---------- */
+const kbB=document.getElementById('kb'),ki=document.getElementById('ki');let kiPrev='';
+function kbShow(on){kbB.style.display=on&&started?'block':'none';if(!on){ki.blur();ki.value='';kiPrev='';}}
+kbB.addEventListener('pointerdown',e=>{e.preventDefault();ki.value='';kiPrev='';ki.focus();});
+kbB.addEventListener('click',e=>{e.preventDefault();ki.focus();});
+ki.addEventListener('input',()=>{const n=ki.value;let i=0;while(i<n.length&&i<kiPrev.length&&n[i]===kiPrev[i])i++;
+  const del=kiPrev.length-i,add=n.slice(i);if(del>0)tx({t:'txt',s:'',del});if(add)tx({t:'txt',s:add});kiPrev=n;});
+const NOFWD=/^(F5|F11|F12)$/;
+function keyFwd(e,kind){if(!started||e.ctrlKey||e.metaKey||e.altKey||NOFWD.test(e.key))return;
+  if(e.target===ki){if(e.key==='Enter'){e.preventDefault();tx({t:'k',e:kind,key:'Enter',code:'Enter'});if(kind==='down'){ki.value='';kiPrev='';}}return;}
+  if(e.target.closest&&e.target.closest('button')&&(e.key===' '||e.key==='Enter')){e.preventDefault();}
+  else if(/^(Tab|Backspace| |ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.key))e.preventDefault();
+  tx({t:'k',e:kind,key:e.key,code:e.code,s:e.shiftKey?1:0,r:e.repeat?1:0});}
+document.addEventListener('keydown',e=>keyFwd(e,'down'));document.addEventListener('keyup',e=>keyFwd(e,'up'));
 
 /* ---------- תגובה מיידית במסך של הילד ---------- */
 const fc=fx.getContext('2d');let FX=[];

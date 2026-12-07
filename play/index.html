@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>המשחקים שלנו</title>
+<style>
+:root{--bg:#2a1822;--card:#3a2230;--ink:#fffaf3;--soft:#e9cfdb;--pink:#f2477a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif;padding:28px 16px 40px}
+h1{margin:0 auto 6px;max-width:1000px;font-size:clamp(28px,5vw,42px)}
+p.how{margin:0 auto 24px;max-width:1000px;color:var(--soft);font-size:18px;line-height:1.5}
+.grid{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+a.g{display:flex;align-items:center;gap:14px;text-decoration:none;color:var(--ink);background:var(--card);border-radius:18px;padding:16px 18px;font-size:20px;font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.25);transition:transform .12s,background .12s}
+a.g:hover{transform:translateY(-2px);background:#4a2a3c}
+a.g span.e{font-size:34px;line-height:1}
+footer{max-width:1000px;margin:28px auto 0;color:var(--soft);font-size:15px;opacity:.8}
+footer a{color:var(--soft)}
+</style>
+</head>
+<body>
+<h1>המשחקים שלנו</h1>
+<p class="how">בוחרים משחק ← לוחצים על <b>"הזמן ילד"</b> בפינה השמאלית למטה ← מעתיקים את הקישור ושולחים לילד.</p>
+<div class="grid" id="g"></div>
+<footer>אם לילד לא מצליח להתחבר: <a href="check.html">בדיקת חיבור</a> (לשלוח לו את הדף הזה ולבקש צילום מסך).</footer>
+<script>
+const G=[
+['bakery','🧁','המאפייה הקסומה'],['ourhouse','🏠','הבית שלנו'],['hoops','🏀','זריקה לסל'],['balloons','🎈','מירוץ הבלונים'],
+['drawrace','🖍️','מרוץ הציורים'],['drawbattle','🎨','ציירו ולחמו'],['carrot','🥕','גבעת הגזר'],['snakes','🐍','מקדש הנחשים'],
+['volcano','🌋','הר הגעש'],['tictactoe','❌','איקס עיגול חי'],['conquer','🗺️','כובשים את המפה'],['animalhouse','🐾','בית לחיה'],
+['tower','🧱','מגדל נופל'],['striker','⚽','סופר סטרייקר'],['slap','🖐️','קרב כאפות'],['island','🏝️','סוד האי הנעלם'],
+['monsterlab','👾','מעבדת המפלצות'],['water','💧','בריכת המים'],['potion','🧪','מעבדת השיקויים'],['crocodile','🐊','התנין הרעב']];
+const g=document.getElementById('g');
+for(const [f,e,n] of G){const a=document.createElement('a');a.className='g';a.href=f+'.html';
+  const s=document.createElement('span');s.className='e';s.textContent=e;a.append(s,document.createTextNode(n));g.append(a);}
+</script>
+</body>
+</html>

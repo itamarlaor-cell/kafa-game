@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>הבית שלנו</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#2b2440;
+    font-family:"Varela Round",-apple-system,"Segoe UI",Arial,sans-serif;user-select:none}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;width:1280px;height:720px;transform-origin:center center;
+    border-radius:26px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);background:#FFE9D6}
+  .layer{position:absolute;inset:0}
+  #dragLayer{position:absolute;inset:0;pointer-events:none;z-index:900}
+  .item{position:absolute;cursor:grab;transition:transform .12s ease}
+  .thin{pointer-events:none}
+  .thin svg{pointer-events:auto}
+  .item:active{cursor:grabbing}
+  .item.pop{transform:scale(1.12)}
+  .ghost{position:absolute;pointer-events:none;filter:drop-shadow(0 10px 14px rgba(0,0,0,.28));transform:scale(1.15)}
+  .btn{position:absolute;border:0;padding:0;background:#fff;border-radius:50%;
+    box-shadow:0 6px 0 rgba(0,0,0,.12),0 10px 18px rgba(0,0,0,.18);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:transform .1s}
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.12)}
+  .roomBtn{width:78px;height:78px}
+  .roomBtn.on{outline:6px solid #FFD166;outline-offset:-6px}
+  #bub{position:absolute;inset:0;z-index:800;pointer-events:none;opacity:0;transition:opacity .18s}
+  #bub.on{opacity:1}
+  #setup{position:absolute;inset:0;z-index:1000;background:#FFE9D6;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:10px}
+  .ttl{font-size:34px;font-weight:800;color:#5B4A6F;letter-spacing:-.5px}
+  .sub{font-size:19px;color:#8a7a9a;margin-top:-4px}
+  .cards{display:flex;gap:18px;margin-top:6px}
+  .card{background:#fff;border-radius:28px;padding:12px 12px 14px;width:286px;
+    box-shadow:0 10px 0 rgba(0,0,0,.07);display:flex;flex-direction:column;align-items:center;gap:8px}
+  .card h3{margin:0;font-size:20px;color:#5B4A6F}
+  .prev{width:132px;height:176px}
+  .sw{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .sw i{width:26px;height:26px;border-radius:50%;display:block;cursor:pointer;
+    box-shadow:0 3px 0 rgba(0,0,0,.12);border:3px solid transparent}
+  .sw i.on{border-color:#5B4A6F}
+  .nm{width:100%;text-align:center;font-size:19px;padding:9px;border-radius:16px;
+    border:3px solid #EFE2D4;outline:0;font-family:inherit;color:#5B4A6F;background:#FFF8F0}
+  .go{margin-top:12px;background:#FF8FA3;color:#fff;border:0;font-family:inherit;
+    font-size:25px;font-weight:800;padding:14px 52px;border-radius:40px;cursor:pointer;
+    box-shadow:0 7px 0 #E06F85}
+  .go:active{transform:translateY(4px);box-shadow:0 3px 0 #E06F85}
+  .shelfTag{position:absolute;font-size:0}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div class="layer" id="scene"></div>
+  <div class="layer" id="objs"></div>
+  <div id="dragLayer"></div>
+  <div id="bub"></div>
+  <div id="ui"></div>
+  <div id="setup"></div>
+</div></div>
+<script src="net.js?v=9"></script>
+<script src="sigc.js?v=9"></script>
+<script src="remote.js?v=9"></script>
+<script>
+/* ===== עזרים ===== */
+const $=(s,r=document)=>r.querySelector(s);
+const E=(h)=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstElementChild;};
+const stage=$('#stage'),scene=$('#scene'),objs=$('#objs'),dragLayer=$('#dragLayer'),ui=$('#ui'),bub=$('#bub');
+let K=1;
+function fit(){const w=innerWidth,h=innerHeight;K=Math.min(w/1280,h/720)*0.985;
+  stage.style.transform='scale('+K+')';}
+addEventListener('resize',fit);fit();
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+
+/* ===== צלילים מסונתזים ===== */
+let AC=null,SND=true;
+function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}return AC;}
+function tone(f,d,t,v){if(!SND)return;const c=ac();if(!c)return;
+  try{const o=c.createOscillator(),g=c.createGain();o.type=t||'sine';o.frequency.value=f;
+  g.gain.value=0;o.connect(g);g.connect(c.destination);const n=c.currentTime;
+  g.gain.linearRampToValueAtTime(v||.16,n+.012);g.gain.exponentialRampToValueAtTime(.0001,n+d);
+  o.start(n);o.stop(n+d+.02);}catch(e){}}
+const SFX={
+  pop:()=>{tone(620,.1,'triangle',.18);setTimeout(()=>tone(880,.09,'triangle',.12),40)},
+  tap:()=>tone(430,.07,'square',.07),
+  put:()=>{tone(300,.12,'sine',.18);setTimeout(()=>tone(500,.1,'sine',.12),55)},
+  no:()=>{tone(200,.14,'sawtooth',.07)},
+  ding:()=>{tone(1050,.16,'sine',.16);setTimeout(()=>tone(1450,.3,'sine',.12),110)},
+  yay:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.18,'triangle',.13),i*85))},
+  water:()=>{for(let i=0;i<7;i++)setTimeout(()=>tone(700+Math.random()*700,.07,'sine',.05),i*55)},
+  bell:()=>{tone(880,.4,'sine',.14);setTimeout(()=>tone(1320,.5,'sine',.1),60)},
+  woof:()=>{tone(260,.1,'sawtooth',.13);setTimeout(()=>tone(190,.16,'sawtooth',.11),90)},
+  mix:()=>{for(let i=0;i<5;i++)setTimeout(()=>tone(240+i*30,.08,'triangle',.07),i*70)},
+  eat:()=>{for(let i=0;i<3;i++)setTimeout(()=>tone(330-i*40,.09,'square',.08),i*120)},
+  cam:()=>{tone(1600,.05,'square',.12);setTimeout(()=>tone(900,.07,'square',.08),60)}
+};
+
+/* ===== מצב ===== */
+const SKINS=['#FAD7B8','#F3C093','#D99A6C','#B87446','#8D5524','#F7E2CF'];
+const HAIRS=['#3B2A20','#7B4A2A','#C98A3E','#F0C96B','#E06F85','#8E6BD6','#5BC0BE','#2B2440'];
+const S={
+ kid:{name:'',skin:SKINS[0],hair:HAIRS[0],style:1,mood:0,beard:null,
+   look:{dress:null,shirt:'#FFC94D',pants:'#5B86C4',skirt:null,shoes:'#E05260',wig:null,hat:null,
+         glasses:null,lips:null,blush:null,shadow:null,neck:null,wings:null}},
+ me :{name:'',skin:SKINS[2],hair:HAIRS[0],style:0,mood:0,beard:null,
+   look:{dress:null,shirt:'#6FB3E0',pants:'#55617A',skirt:null,shoes:'#46506B',wig:null,hat:null,
+         glasses:null,lips:null,blush:null,shadow:null,neck:null,wings:null}},
+ kid2:{name:'',skin:SKINS[4],hair:HAIRS[3],style:3,mood:0,beard:null,
+   look:{dress:'#9BE3C8',shirt:null,pants:null,skirt:null,shoes:'#FFC94D',wig:null,hat:null,
+         glasses:null,lips:null,blush:null,shadow:null,neck:null,wings:null}},
+ sel:'kid',
+ room:'dress', task:null,
+ pos:{dress:{kid:[216,190,196],me:[412,300,146],kid2:[556,352,118]},
+      kitchen:{kid:[486,368,124],me:[360,374,116],kid2:[250,386,108]},
+      shop:{kid:[780,400,124],me:[620,400,124],kid2:[940,400,120]},
+      pet:{kid:[280,300,150],me:[108,270,148],kid2:[800,430,120]},
+      bath:{kid:[812,330,140],me:[952,336,132],kid2:[1096,336,126]},
+      bed:{kid:[380,300,140],me:[520,306,132],kid2:[820,380,126]},
+      clinic:{kid:[400,300,140],me:[560,306,132],kid2:[1000,312,126]},
+      salon:{kid:[760,420,140],me:[900,426,132],kid2:[1030,424,126]}},
+ party:false, paint:{},
+ bowl:{ing:[],mixed:false}, cake:null, cakeServed:false,
+ pet:{need:'food',revealed:false,happy:0,dirty:false,bow:null,hat:null,name:'',fur:'#F7E7D3'},
+ photos:[]
+};
+
+/* ===== ציור דמות ===== */
+function HC(c){return c==='rainbow'?'url(#rb)':c;}
+function hairBack(c){
+  if(c.style<0)return '';
+  const h=HC(c.hair),s=c.style;
+  if(s===1) return `<path d="M100 8c-48 0-70 34-70 74 0 46 4 96 6 128 1 14 20 14 21 0 2-28-3-62 0-86 10 10 30 16 43 16s33-6 43-16c3 24-2 58 0 86 1 14 20 14 21 0 2-32 6-82 6-128 0-40-22-74-70-74z" fill="${h}"/>`;
+  if(s===2) return `<circle cx="100" cy="56" r="78" fill="${h}"/><circle cx="36" cy="60" r="38" fill="${h}"/><circle cx="164" cy="60" r="38" fill="${h}"/><circle cx="62" cy="14" r="34" fill="${h}"/><circle cx="138" cy="14" r="34" fill="${h}"/>`;
+  if(s===3) return `<path d="M100 10c-44 0-68 30-68 70 0 24 2 40 4 52 2 12 18 10 18-2 0-10-2-26-1-40 12 10 30 16 47 16s35-6 47-16c1 14-1 30-1 40 0 12 16 14 18 2 2-12 4-28 4-52 0-40-24-70-68-70z" fill="${h}"/><ellipse cx="26" cy="156" rx="22" ry="44" fill="${h}"/><ellipse cx="174" cy="156" rx="22" ry="44" fill="${h}"/><circle cx="30" cy="112" r="15" fill="${h}"/><circle cx="170" cy="112" r="15" fill="${h}"/>`;
+  if(s===4) return `<path d="M100 10c-46 0-66 30-66 72 0 24 3 42 5 54 2 10 16 9 16-2 0-14-2-30-1-42 12 10 29 15 46 15s34-5 46-15c1 12-1 28-1 42 0 11 14 12 16 2 2-12 5-30 5-54 0-42-20-72-66-72z" fill="${h}"/>`;
+  if(s===5) return `<path d="M64 104q0-116 36-116t36 116q-18-20-36-20t-36 20z" fill="${h}"/><path d="M100-8c-7 22-10 48-10 70h20c0-22-3-48-10-70z" fill="${h}" opacity=".45"/>`;
+  if(s===6) return `<path d="M100 12c-40 0-64 26-64 64 0 12 1 22 2 30 2 10 16 9 16-2 0-26 4-44 46-44s46 18 46 44c0 11 14 12 16 2 1-8 2-18 2-30 0-38-24-64-64-64z" fill="${h}"/><path d="M148 44q44-14 44 34t-34 52q-14 6-18-8t10-18q16-6 16-24t-18-14z" fill="${h}"/>`;
+  if(s===7) return `<path d="M100 14c-40 0-64 26-64 64 0 12 1 22 2 30 2 10 16 9 16-2 0-26 4-44 46-44s46 18 46 44c0 11 14 12 16 2 1-8 2-18 2-30 0-38-24-64-64-64z" fill="${h}"/><circle cx="100" cy="6" r="26" fill="${h}"/>`;
+  return `<path d="M100 12c-40 0-64 26-64 64 0 12 1 22 2 30 2 10 16 9 16-2 0-26 4-44 46-44s46 18 46 44c0 11 14 12 16 2 1-8 2-18 2-30 0-38-24-64-64-64z" fill="${h}"/>`;
+}
+function face(c){
+  const L=c.look||{}, lip=L.lips||'#D96A72', sh=L.shadow, m=c.mood||0;
+  const eyes=
+    m===1?`<path d="M72 84q10-13 20 0" stroke="#392B2B" stroke-width="6" fill="none" stroke-linecap="round"/>
+           <path d="M108 84q10-13 20 0" stroke="#392B2B" stroke-width="6" fill="none" stroke-linecap="round"/>`:
+    m===2?`<circle cx="82" cy="83" r="10.5" fill="#fff" stroke="#392B2B" stroke-width="3"/><circle cx="82" cy="83" r="5.5" fill="#392B2B"/>
+           <circle cx="118" cy="83" r="10.5" fill="#fff" stroke="#392B2B" stroke-width="3"/><circle cx="118" cy="83" r="5.5" fill="#392B2B"/>
+           <path d="M68 60q14-13 28 0M104 60q14-13 28 0" stroke="#392B2B" stroke-width="4.5" fill="none" stroke-linecap="round"/>`:
+    m===3?`<ellipse cx="82" cy="84" rx="7" ry="8" fill="#392B2B"/><ellipse cx="118" cy="84" rx="7" ry="8" fill="#392B2B"/>
+           <path d="M70 70q12-6 24 0M106 70q12-6 24 0" stroke="#392B2B" stroke-width="4" fill="none" stroke-linecap="round"/>`:
+    m===4?`<path d="M72 84q10-12 20 0" stroke="#392B2B" stroke-width="6" fill="none" stroke-linecap="round"/>
+           <ellipse cx="118" cy="82" rx="7.5" ry="9.5" fill="#392B2B"/><circle cx="120.5" cy="79" r="2.6" fill="#fff"/>`:
+    `<ellipse cx="82" cy="82" rx="7.5" ry="9.5" fill="#392B2B"/><ellipse cx="118" cy="82" rx="7.5" ry="9.5" fill="#392B2B"/>
+     <circle cx="84.5" cy="79" r="2.6" fill="#fff"/><circle cx="120.5" cy="79" r="2.6" fill="#fff"/>`;
+  const lp=L.lips;
+  const mouth=
+    m===1?`<path d="M82 99q18 25 36 0z" fill="#7E3F3C" ${lp?`stroke="${lp}" stroke-width="7" stroke-linejoin="round"`:''}/>
+           <path d="M90 110q10 9 20 0z" fill="#FF8FA3"/>`:
+    m===2?`<rect x="90" y="99" width="20" height="16" rx="7" fill="#7E3F3C" ${lp?`stroke="${lp}" stroke-width="5" stroke-linejoin="round"`:''}/>`:
+    m===3?`<path d="M86 112q14-13 28 0" stroke="${lp||'#A9655F'}" stroke-width="${lp?7:4.5}" fill="none" stroke-linecap="round"/>`:
+    m===4?`<path d="M84 99q16 19 32 0z" fill="#7E3F3C" ${lp?`stroke="${lp}" stroke-width="6" stroke-linejoin="round"`:''}/>
+           <path d="M98 112q8 16 16 2z" fill="#FF8FA3"/>`:
+    (lp?`<path d="M79 101q11-8 21-2 10-6 21 2-9 14-21 14t-21-14z" fill="${lp}"/>
+         <path d="M79 101q21 7 42 0" stroke="#5B2E2C" stroke-width="2" fill="none" opacity=".35"/>`
+       :`<path d="M90 103q10 9 20 0" stroke="#A9655F" stroke-width="4.5" fill="none" stroke-linecap="round"/>`);
+  return `
+  ${sh?`<path d="M64 70q18-14 36 0" stroke="${sh}" stroke-width="9" fill="none" stroke-linecap="round" opacity=".85"/>
+         <path d="M100 70q18-14 36 0" stroke="${sh}" stroke-width="9" fill="none" stroke-linecap="round" opacity=".85"/>`:''}
+  ${eyes}
+  ${L.blush?`<ellipse cx="66" cy="96" rx="12" ry="7.5" fill="${L.blush}" opacity=".6"/>
+             <ellipse cx="134" cy="96" rx="12" ry="7.5" fill="${L.blush}" opacity=".6"/>`:''}
+  ${mouth}`;
+}
+const MEWEAR={shirt:'#6FB3E0',pants:'#55617A',shoes:'#46506B'};
+function body(c){
+  const sk=c.skin,L=c.look||{},
+   top=L.dress||L.shirt, bot=L.pants, sk2=L.skirt, sho=L.shoes;
+  const UT='#EFF1F5',UB='#DCE3EA';
+  const bare=!top&&!sk2, bareLegs=!bot&&!sk2&&!L.dress;
+  const legW=25;
+  return `
+  <rect x="${100-legW-4}" y="246" width="${legW}" height="86" rx="12" fill="${sk}"/>
+  <rect x="104" y="246" width="${legW}" height="86" rx="12" fill="${sk}"/>
+  ${bareLegs?`<path d="M62 232h76v24l-7 26h-23l-6-16-6 16H69l-7-26z" fill="${UB}"/>`:''}
+  ${bot?`<path d="M62 232h76v30l-8 74h-24l-6-58-6 58H70l-8-74z" fill="${bot}"/>`:''}
+  <ellipse cx="80" cy="338" rx="21" ry="12" fill="${sho||'#E8D5C2'}"/>
+  <ellipse cx="122" cy="338" rx="21" ry="12" fill="${sho||'#E8D5C2'}"/>
+  <rect x="34" y="152" width="23" height="92" rx="11.5" fill="${sk}"/>
+  <rect x="143" y="152" width="23" height="92" rx="11.5" fill="${sk}"/>
+  ${bare?`<rect x="62" y="150" width="76" height="100" rx="22" fill="${UT}"/>`:''}
+  <rect x="58" y="140" width="84" height="112" rx="26" fill="${top||'none'}" ${top?'':'opacity="0"'}/>
+  ${L.dress?`<path d="M62 232h76l22 76q-60 16-120 0z" fill="${L.dress}"/>`:''}
+  ${sk2?`<path d="M64 228h72l18 62q-54 14-108 0z" fill="${sk2}"/>`:''}
+  ${top?`<rect x="34" y="152" width="23" height="54" rx="11.5" fill="${top}"/>
+         <rect x="143" y="152" width="23" height="54" rx="11.5" fill="${top}"/>`:''}
+  <circle cx="45.5" cy="248" r="13" fill="${sk}"/><circle cx="154.5" cy="248" r="13" fill="${sk}"/>
+  ${L.neck?`<path d="M80 146q20 18 40 0" stroke="${L.neck}" stroke-width="5" fill="none"/>
+            <circle cx="100" cy="160" r="7" fill="${L.neck}"/>`:''}
+  <rect x="88" y="124" width="24" height="22" fill="${sk}"/>`;
+}
+function charSVG(c,w){
+  const L=c.look||{};
+  return `<svg viewBox="0 0 200 360" width="${w}" height="${w*1.8}">
+   <defs><linearGradient id="rb" x1="0" y1="0" x2="1" y2="1">
+     <stop offset="0" stop-color="#E05260"/><stop offset=".2" stop-color="#FF9F5A"/><stop offset=".4" stop-color="#FFD166"/>
+     <stop offset=".6" stop-color="#7DC95E"/><stop offset=".8" stop-color="#6FB3E0"/><stop offset="1" stop-color="#C3A6E8"/>
+   </linearGradient></defs>
+   ${L.wings?`<path d="M58 170q-56-54-48 10 6 48 48 22z" fill="${L.wings}" opacity=".85"/>
+     <path d="M142 170q56-54 48 10-6 48-48 22z" fill="${L.wings}" opacity=".85"/>`:''}
+   ${L.wig?'':hairBack(c)}
+   ${body(c)}
+   <circle cx="100" cy="82" r="52" fill="${c.skin}"/>
+   ${(c.style===0&&!L.wig)?`<path d="M48 70q8-44 52-44t52 44q-8-22-52-22T48 70z" fill="${HC(c.hair)}"/>`:''}
+   ${c.beard?`<path d="M50 92q2 62 50 62t50-62q-4 26-22 36-12-16-28-16t-28 16q-18-10-22-36z" fill="${HC(c.beard)}"/>`:''}
+   ${face(c)}
+   ${L.wig?`<path d="M46 74q-6 62-2 118 1 12 15 10 11-2 9-14-7-50-5-110z" fill="${L.wig}"/>
+     <path d="M154 74q6 62 2 118-1 12-15 10-11-2-9-14 7-50 5-110z" fill="${L.wig}"/>
+     <path d="M100 22c-34 0-56 24-56 56 0 8 1 16 2 22 3-18 11-30 24-34 10 9 20 13 30 13s20-4 30-13c13 4 21 16 24 34 1-6 2-14 2-22 0-32-22-56-56-56z" fill="${L.wig}"/>`:''}
+   ${L.glasses?`<circle cx="82" cy="82" r="18" fill="none" stroke="${L.glasses}" stroke-width="5"/>
+     <circle cx="118" cy="82" r="18" fill="none" stroke="${L.glasses}" stroke-width="5"/>
+     <path d="M64 78h-14M136 78h14" stroke="${L.glasses}" stroke-width="5" stroke-linecap="round"/>
+     <path d="M96 80h8" stroke="${L.glasses}" stroke-width="5"/>`:''}
+   ${L.hat?hatSVG(L.hat):''}
+   </svg>`;
+}
+function hatSVG(t){
+  if(t.k==='crown')return `<path d="M62 42l10-30 14 18 14-24 14 24 14-18 10 30z" fill="${t.c}"/><circle cx="100" cy="14" r="5" fill="#fff"/>`;
+  if(t.k==='cap')  return `<path d="M50 44q0-40 50-40t50 40z" fill="${t.c}"/><path d="M44 44h66q0 10-10 10H52q-8 0-8-10z" fill="${t.c}" opacity=".8"/>`;
+  if(t.k==='bow')  return `<path d="M100 26q-34-22-34 6t34 6q-34 20-34-6" fill="${t.c}" transform="translate(-6,0)"/><path d="M100 26q34-22 34 6t-34 6q34 20 34-6" fill="${t.c}" transform="translate(6,0)"/><circle cx="100" cy="32" r="9" fill="${t.c}"/>`;
+  return `<path d="M30 44h140q0-8-20-10 0-32-50-32t-50 32q-20 2-20 10z" fill="${t.c}"/>`;
+}
+
+/* ===== מנוע גרירה ===== */
+let TARGETS=[],dr=null;
+function pt(e){const r=stage.getBoundingClientRect();return{x:(e.clientX-r.left)/K,y:(e.clientY-r.top)/K};}
+function add(o){ // {x,y,w,svg,drag,tap,pay,layer}
+  const el=E(`<div class="item${o.thin?' thin':''}" style="left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h||o.w}px">${o.svg}</div>`);
+  el._d=o;(o.layer||objs).appendChild(el);return el;
+}
+function target(o){TARGETS.push(o);}
+function squish(el){el.classList.add('pop');setTimeout(()=>el.classList.remove('pop'),130);}
+let pend=null;
+function startDrag(d,el,p){
+  const r=el.getBoundingClientRect(),sr=stage.getBoundingClientRect();
+  const g=E(`<div class="ghost" style="width:${d.w}px;height:${d.h||d.w}px">${d.svg}</div>`);
+  dragLayer.appendChild(g);
+  dr={d,g,ox:p.x-((r.left-sr.left)/K),oy:p.y-((r.top-sr.top)/K),src:el};
+  g.style.left=(p.x-dr.ox)+'px';g.style.top=(p.y-dr.oy)+'px';
+  el.style.opacity=.35;SFX.pop();
+}
+stage.addEventListener('pointerdown',e=>{
+  if($('#setup').style.display!=='none')return;
+  const el=e.target.closest('.item');if(!el)return;const d=el._d;
+  const p=pt(e);
+  if(d.drag&&d.tap){pend={d,el,p,x:e.clientX,y:e.clientY};e.preventDefault();return;}
+  if(d.tap){SFX.tap();squish(el);d.tap(el);return;}
+  if(!d.drag)return;
+  startDrag(d,el,p);e.preventDefault();
+},{passive:false});
+addEventListener('pointermove',e=>{
+  if(pend){
+    if(Math.abs(e.clientX-pend.x)+Math.abs(e.clientY-pend.y)>13){startDrag(pend.d,pend.el,pend.p);dr.sx=pend.p.x;dr.sy=pend.p.y;pend=null;}
+    else return;
+  }
+  if(!dr)return;const p=pt(e);
+  dr.g.style.left=(p.x-dr.ox)+'px';dr.g.style.top=(p.y-dr.oy)+'px';
+  const cx=p.x-dr.ox+(dr.d.w/2),cy=p.y-dr.oy+((dr.d.h||dr.d.w)/2);
+  TARGETS.forEach(t=>{const h=cx>t.x&&cx<t.x+t.w&&cy>t.y&&cy<t.y+t.h&&(!t.accept||t.accept(dr.d));
+    if(t.el)t.el.style.filter=h?'brightness(1.08)':'';});
+});
+addEventListener('pointerup',e=>{
+  if(pend){const q=pend;pend=null;SFX.tap();squish(q.el);q.d.tap(q.el);return;}
+  if(!dr)return;const p=pt(e);
+  const cx=p.x-dr.ox+(dr.d.w/2),cy=p.y-dr.oy+((dr.d.h||dr.d.w)/2);
+  const moved=Math.abs(p.x-(dr.sx||p.x))+Math.abs(p.y-(dr.sy||p.y));
+  let hit=null;
+  for(const t of TARGETS){if(cx>t.x&&cx<t.x+t.w&&cy>t.y&&cy<t.y+t.h&&(!t.accept||t.accept(dr.d))){hit=t;break;}}
+  if(!hit){ // שחרור ליד היעד נחשב כמו עליו
+    let best=1e9;
+    for(const t of TARGETS){
+      if(t.accept&&!t.accept(dr.d))continue;
+      if(t.w>1500)continue;
+      const dx=Math.max(t.x-cx,0,cx-(t.x+t.w)),dy=Math.max(t.y-cy,0,cy-(t.y+t.h));
+      const d2=Math.sqrt(dx*dx+dy*dy);
+      if(d2<best){best=d2;hit=t;}
+    }
+    if(best>110)hit=null;
+  }
+  if(!hit&&moved<48&&dr.d.tap){const el=dr.src;dr.g.remove();if(el)el.style.opacity=1;const d=dr.d;dr=null;
+    TARGETS.forEach(t=>{if(t.el)t.el.style.filter=''});SFX.tap();d.tap(el);return;}
+  TARGETS.forEach(t=>{if(t.el)t.el.style.filter=''});
+  if(hit){if(dr.d.loose)dropLoose(dr.d.loose);hit.drop(dr.d,cx,cy,p.x,p.y);}
+  else if(canPlace(dr.d))placeLoose(dr.d,cx,cy);
+  else SFX.no();
+  dr.g.remove();if(dr.src)dr.src.style.opacity=1;dr=null;
+});
+
+let _sk=null;
+function setScene(key,fn){ if(_sk===key)return; _sk=key; scene.innerHTML=fn(); }
+
+/* ===== בועת דיבור ===== */
+let bt=null;
+function say(){}
+function sayIcons(x,y,icons,col){
+  bub.innerHTML=`<svg width="360" height="150" style="position:absolute;left:${x}px;top:${y}px">
+   <path d="M14 10h320q14 0 14 14v70q0 14-14 14H140l-28 30-4-30H14q-14 0-14-14V24q0-14 14-14z"
+     fill="#fff" stroke="${col||'#8ECAE6'}" stroke-width="5"/>
+   ${icons.map((s,i)=>`<g transform="translate(${34+i*94},26) scale(.62)">${s}</g>`).join('')}
+   </svg>`;
+  bub.classList.add('on');clearTimeout(bt);bt=setTimeout(()=>bub.classList.remove('on'),9000);
+}
+
+/* ===== לב/כוכב קטן שקופץ (רק בתגובה) ===== */
+function burst(x,y,c){
+  const g=E(`<div style="position:absolute;left:${x}px;top:${y}px;pointer-events:none;z-index:850"></div>`);
+  for(let i=0;i<6;i++){
+    const a=(-90+(i-2.5)*22)*Math.PI/180,d=70+Math.random()*40;
+    const s=E(`<div style="position:absolute;transition:transform .7s cubic-bezier(.2,.7,.3,1),opacity .7s">
+      <svg width="30" height="30" viewBox="0 0 24 24"><path d="M12 21C5 15 2 11 2 8a5 5 0 019-3 5 5 0 019 3c0 3-3 7-10 13z" fill="${c||'#FF8FA3'}"/></svg></div>`);
+    g.appendChild(s);
+    requestAnimationFrame(()=>{s.style.transform=`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px) scale(.4)`;s.style.opacity=0;});
+  }
+  dragLayer.appendChild(g);setTimeout(()=>g.remove(),800);
+}
+
+/* ===== רהיטים וקישוטי רקע משותפים ===== */
+const WALLS=['#FFE1EA','#FFF1D6','#DCEFF8','#E9E2F7','#DAF2E6','#FFE8F0','#EAF7F2','#E9F5DF','#F3E4D6','#E8E8F2'];
+const FLOORS=['#E8C3A0','#D9A77B','#CFE0E8','#C9B7E0','#E3CFD9','#DDE8E4','#CFB79B','#BFA98E'];
+function WALL(d){return S.paint[S.room]&&S.paint[S.room].w||d;}
+function FLOOR(d){return S.paint[S.room]&&S.paint[S.room].f||d;}
+function paintKey(){const p=S.paint[S.room]||{};return (p.w||'')+(p.f||'');}
+function paintPanel(){
+  const o=document.getElementById('paintbar');if(o)o.remove();
+  if(!S.painting)return;
+  const bar=E(`<div id="paintbar" style="position:absolute;left:130px;bottom:14px;background:#fff;border-radius:22px;padding:10px 14px;
+    box-shadow:0 8px 20px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:8px;z-index:880"></div>`);
+  [['w',WALLS],['f',FLOORS]].forEach(([k,arr])=>{
+    const row=E(`<div style="display:flex;gap:8px"></div>`);
+    arr.forEach(c=>{const b=E(`<div style="width:42px;height:42px;border-radius:50%;background:${c};cursor:pointer;
+      box-shadow:0 3px 0 rgba(0,0,0,.12);border:3px solid ${(S.paint[S.room]||{})[k]===c?'#5B4A6F':'transparent'}"></div>`);
+      b.onclick=()=>{S.paint[S.room]=S.paint[S.room]||{};S.paint[S.room][k]=c;SFX.put();draw();};row.appendChild(b);});
+    bar.appendChild(row);
+  });
+  stage.appendChild(bar);
+}
+const DEC={
+ plant:(x,y,s=1,c='#5BA85B')=>`<g transform="translate(${x},${y}) scale(${s})">
+  <path d="M46 96q-44-16-40-62 38-2 40 62z" fill="${c}"/><path d="M50 96q44-22 40-68-38-2-40 68z" fill="#7DC95E"/>
+  <path d="M48 98V44" stroke="#4E9B3A" stroke-width="7"/><path d="M22 96h52l-9 46a10 10 0 01-10 8H41a10 10 0 01-10-8z" fill="#E0845B"/>
+  <rect x="18" y="88" width="60" height="16" rx="7" fill="#C96F47"/></g>`,
+ art:(x,y,w,h,k=0)=>`<g transform="translate(${x},${y})">
+  <rect width="${w}" height="${h}" rx="8" fill="#C98A5E"/><rect x="8" y="8" width="${w-16}" height="${h-16}" rx="5" fill="#FFF8EE"/>
+  ${k===0?`<circle cx="${w*0.33}" cy="${h*0.36}" r="${h*0.13}" fill="#FFD166"/><path d="M${8} ${h-8}l${w*0.3} -${h*0.38} ${w*0.22} ${h*0.2} ${w*0.16}-${h*0.14} ${w*0.24} ${h*0.32}z" fill="#9BE3C8"/>`
+   :k===1?`<path d="M${w*0.5} ${h*0.74}C${w*0.18} ${h*0.5} ${w*0.1} ${h*0.26} ${w*0.3} ${h*0.2}q${w*0.2}-0.04 ${w*0.2} ${h*0.14}Q${w*0.56} ${h*0.16} ${w*0.7} ${h*0.2}c${w*0.2} ${h*0.06} ${w*0.12} ${h*0.3}-${w*0.2} ${h*0.54}z" fill="#FF8FA3"/>`
+   :`${[0,1,2].map(i=>`<circle cx="${w*(0.3+i*0.2)}" cy="${h*(0.36+(i%2)*0.2)}" r="${h*0.12}" fill="${['#8ECAE6','#FFD166','#C3A6E8'][i]}"/>`).join('')}`}</g>`,
+ rug:(cx,cy,rx,ry,a='#C3A6E8',b='#E2D4F5')=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${a}"/>
+  <ellipse cx="${cx}" cy="${cy}" rx="${rx*0.74}" ry="${ry*0.72}" fill="${b}"/><ellipse cx="${cx}" cy="${cy}" rx="${rx*0.4}" ry="${ry*0.38}" fill="${a}"/>`,
+ curtain:(x,y,w,h,c='#FF8FA3')=>`<path d="M${x} ${y}h${w*0.3}q-6 ${h*0.5} 0 ${h}h-${w*0.3}z" fill="${c}"/>
+  <path d="M${x+w} ${y}h-${w*0.3}q6 ${h*0.5} 0 ${h}h${w*0.3}z" fill="${c}"/>
+  <rect x="${x-10}" y="${y-12}" width="${w+20}" height="12" rx="6" fill="#C98A5E"/>`,
+ clock:(x,y,r=34,c='#E05260')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${r*0.78}" fill="#FFF8EE"/>
+  <path d="M${x} ${y-r*0.5}V${y}l${r*0.4} ${r*0.28}" stroke="#5B4A6F" stroke-width="5" fill="none" stroke-linecap="round"/>`,
+ garland:(x,y,w)=>`<path d="M${x} ${y}q${w/2} ${w*0.1} ${w} 0" stroke="#C9B8A8" stroke-width="4" fill="none"/>
+  ${[0,1,2,3,4,5].map(i=>`<path d="M${x+14+i*(w/6.5)} ${y+6+Math.sin(i)*3}l22 2-10 26z" fill="${['#FF8FA3','#FFC94D','#7DC95E','#6FB3E0','#C3A6E8','#FF9F5A'][i]}"/>`).join('')}`,
+ base:(c='#C9B09A')=>`<rect y="548" width="1280" height="14" fill="${c}"/>`
+};
+
+/* ===== מסגרת המשחק: פס חדרים ===== */
+const ROOMS=[
+ {k:'dress',c:'#FFB3C1',ic:`<path d="M20 8l8 6-6 6 6 18H12l6-18-6-6 8-6z" fill="#fff"/>`},
+ {k:'kitchen',c:'#FFD166',ic:`<circle cx="20" cy="24" r="13" fill="#fff"/><path d="M20 6v6M14 9l12 0" stroke="#fff" stroke-width="3"/>`},
+ {k:'bath',c:'#8ECAE6',ic:`<path d="M7 20h26v8a8 8 0 01-8 8H15a8 8 0 01-8-8z" fill="#fff"/><path d="M13 20v-8a4 4 0 018 0" stroke="#fff" stroke-width="3" fill="none"/>`},
+ {k:'bed',c:'#C3A6E8',ic:`<path d="M6 16v18M6 24h28v10H6z" stroke="#fff" stroke-width="3.4" fill="none"/><rect x="10" y="16" width="10" height="7" rx="3" fill="#fff"/>`},
+ {k:'pet',c:'#9BE3C8',ic:`<circle cx="20" cy="24" r="11" fill="#fff"/><circle cx="11" cy="13" r="5" fill="#fff"/><circle cx="29" cy="13" r="5" fill="#fff"/>`},
+ {k:'salon',c:'#F7A8C4',ic:`<path d="M12 8l16 22M28 8L12 30" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><circle cx="12" cy="33" r="4.6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="28" cy="33" r="4.6" fill="none" stroke="#fff" stroke-width="3"/>`},
+ {k:'clinic',c:'#FF9FA8',ic:`<path d="M16 6h8v10h10v8H24v10h-8V24H6v-8h10z" fill="#fff"/>`},
+ {k:'shop',c:'#A8DE8E',ic:`<path d="M6 8h5l5 18h17l4-12H14" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="33" r="3.6" fill="#fff"/><circle cx="30" cy="33" r="3.6" fill="#fff"/>`}
+];
+function chrome(){
+  ui.innerHTML='';
+  ROOMS.forEach((r,i)=>{
+    const b=E(`<button class="btn roomBtn ${S.room===r.k?'on':''}" style="width:56px;height:56px;left:16px;top:${8+i*62}px;background:${r.c}">
+      <svg width="31" height="31" viewBox="0 0 40 40">${r.ic}</svg></button>`);
+    b.onclick=()=>{SFX.put();S.room=r.k;draw();};ui.appendChild(b);
+  });
+  const util=(x,y,bg,svg,fn)=>{const b=E(`<button class="btn" style="width:52px;height:52px;left:${x}px;top:${y}px;background:${bg}">
+    <svg width="28" height="28" viewBox="0 0 40 40">${svg}</svg></button>`);b.onclick=fn;ui.appendChild(b);};
+  util(14,508,'#C3A6E8',`<rect x="5" y="16" width="30" height="20" rx="4" fill="#fff"/><rect x="3" y="11" width="34" height="9" rx="4" fill="#FFF3C4"/><rect x="17" y="11" width="6" height="25" fill="#FFC94D"/><path d="M20 11q-10-10-12-2t12 2zM20 11q10-10 12-2t-12 2z" fill="#FFC94D"/>`,giftOpen);
+  util(70,508,'#FFD166',`<circle cx="20" cy="13" r="8" fill="#fff"/><path d="M6 36q2-13 14-13t14 13z" fill="#fff"/>`,
+    ()=>{SFX.tap();$('#setup').style.display='flex';setupScreen();});
+  util(14,616,'#9BE3C8',`<path d="M26 4l10 10-16 16-10-10z" fill="#fff"/><path d="M20 30l-10 2 2-10" fill="#fff"/><path d="M14 34q-6 4-6-6 10 0 6 6z" fill="#fff"/><rect x="6" y="36" width="28" height="3" rx="1.5" fill="#fff"/>`,
+    ()=>{S.painting=!S.painting;SFX.tap();draw();});
+  util(14,562,'#FFFFFF',`<rect x="4" y="11" width="32" height="22" rx="6" fill="#5B4A6F"/><circle cx="20" cy="22" r="8" fill="#fff"/><circle cx="20" cy="22" r="5" fill="#8ECAE6"/><rect x="15" y="7" width="10" height="5" rx="2" fill="#5B4A6F"/>`,snap);
+  util(70,562,'#FFFFFF',SND?`<path d="M8 15h7l9-8v26l-9-8H8z" fill="#5B4A6F"/><path d="M28 13q6 7 0 14" stroke="#5B4A6F" stroke-width="3.4" fill="none" stroke-linecap="round"/>`
+    :`<path d="M8 15h7l9-8v26l-9-8H8z" fill="#B6AAC2"/><path d="M28 15l9 10M37 15l-9 10" stroke="#B6AAC2" stroke-width="3.4" stroke-linecap="round"/>`,
+    ()=>{SND=!SND;if(SND){ac();SFX.ding()}chrome();});
+  paintPanel();
+}
+
+/* ===== מתנות וקישוטים – כל מה שבטוקה בוקה בתשלום, כאן פתוח ===== */
+S.deco={dress:[],kitchen:[],pet:[]};
+const GIFTS=[
+ {n:'בלונים',w:120,sv:`<svg viewBox="0 0 120 150"><path d="M36 60q6 30 24 44M84 60q-6 30-24 44" stroke="#C9B8A8" stroke-width="3" fill="none"/><ellipse cx="36" cy="40" rx="26" ry="32" fill="#FF8FA3"/><ellipse cx="84" cy="40" rx="26" ry="32" fill="#6FB3E0"/><ellipse cx="60" cy="22" rx="24" ry="29" fill="#FFC94D"/></svg>`},
+ {n:'עציץ',w:110,sv:`<svg viewBox="0 0 110 150"><path d="M55 90q-40-18-36-56 34-2 36 56z" fill="#7DC95E"/><path d="M55 90q40-22 36-60-34-2-36 60z" fill="#5BA85B"/><path d="M55 96V60" stroke="#5BA85B" stroke-width="6"/><path d="M28 96h54l-8 44H36z" fill="#E0845B"/></svg>`},
+ {n:'שטיח',w:200,sv:`<svg viewBox="0 0 200 90"><ellipse cx="100" cy="45" rx="96" ry="42" fill="#C3A6E8"/><ellipse cx="100" cy="45" rx="72" ry="30" fill="#E2D4F5"/><ellipse cx="100" cy="45" rx="42" ry="16" fill="#C3A6E8"/></svg>`},
+ {n:'מנורה',w:110,sv:`<svg viewBox="0 0 110 160"><path d="M55 0v46" stroke="#B0A090" stroke-width="5"/><path d="M22 96q8-50 33-50t33 50z" fill="#FFD166"/><ellipse cx="55" cy="96" rx="33" ry="9" fill="#FFE9A8"/></svg>`},
+ {n:'תמונה',w:120,sv:`<svg viewBox="0 0 120 110"><rect x="6" y="6" width="108" height="98" rx="10" fill="#C98A5E"/><rect x="18" y="18" width="84" height="74" rx="6" fill="#BFE9FA"/><circle cx="44" cy="44" r="11" fill="#FFD166"/><path d="M18 78l24-24 18 18 16-12 26 22z" fill="#7DC95E"/></svg>`},
+ {n:'חתלתול',w:110,sv:`<svg viewBox="0 0 110 120"><ellipse cx="55" cy="86" rx="38" ry="28" fill="#E8D2B6"/><circle cx="55" cy="48" r="30" fill="#F2E2CC"/><path d="M30 28l4 22 18-12zM80 28l-4 22-18-12z" fill="#F2E2CC"/><circle cx="45" cy="46" r="5" fill="#4A3B33"/><circle cx="65" cy="46" r="5" fill="#4A3B33"/><path d="M55 56l-5 5 5 4 5-4z" fill="#FF8FA3"/><path d="M92 92q16-6 12-22" stroke="#E8D2B6" stroke-width="11" fill="none" stroke-linecap="round"/></svg>`},
+ {n:'שרשרת דגלונים',w:230,sv:`<svg viewBox="0 0 230 70"><path d="M4 8q112 36 222 0" stroke="#C9B8A8" stroke-width="4" fill="none"/>${['#FF8FA3','#FFC94D','#7DC95E','#6FB3E0','#C3A6E8','#FF9F5A'].map((c,i)=>`<path d="M${18+i*34} ${16+Math.sin(i)*3}l26 2-12 30z" fill="${c}"/>`).join('')}</svg>`},
+ {n:'קשת בענן',w:150,sv:`<svg viewBox="0 0 150 90">${['#E05260','#FF9F5A','#FFC94D','#7DC95E','#6FB3E0','#8E6BD6'].map((c,i)=>`<path d="M${12+i*9} 84a${63-i*9} ${63-i*9} 0 01${126-i*18} 0h-9a${54-i*9} ${54-i*9} 0 00-${108-i*18} 0z" fill="${c}"/>`).join('')}</svg>`},
+ {n:'שעון',w:100,sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="#FFF3E0" stroke="#C98A5E" stroke-width="8"/><path d="M50 26v26l18 10" stroke="#5B4A6F" stroke-width="6" fill="none" stroke-linecap="round"/></svg>`},
+ {n:'פרחים',w:110,sv:`<svg viewBox="0 0 110 130"><path d="M38 128q-6-46 17-62M72 128q6-46-17-62" stroke="#5BA85B" stroke-width="6" fill="none"/>${[[30,36,'#FF8FA3'],[78,42,'#FFC94D'],[55,20,'#C3A6E8']].map(f=>`<g><circle cx="${f[0]}" cy="${f[1]}" r="9" fill="#FFF3C4"/>${[0,1,2,3,4].map(i=>`<ellipse cx="${f[0]+Math.cos(i*1.26)*13}" cy="${f[1]+Math.sin(i*1.26)*13}" rx="8" ry="8" fill="${f[2]}"/>`).join('')}<circle cx="${f[0]}" cy="${f[1]}" r="7" fill="#FFF3C4"/></g>`).join('')}</svg>`},
+ {n:'דובי',w:110,sv:`<svg viewBox="0 0 110 120"><circle cx="24" cy="30" r="14" fill="#B98A5E"/><circle cx="86" cy="30" r="14" fill="#B98A5E"/><circle cx="55" cy="40" r="32" fill="#C99A6E"/><ellipse cx="55" cy="90" rx="34" ry="26" fill="#C99A6E"/><ellipse cx="55" cy="50" rx="15" ry="11" fill="#EBD5B8"/><circle cx="45" cy="36" r="4.5" fill="#4A3B33"/><circle cx="65" cy="36" r="4.5" fill="#4A3B33"/><ellipse cx="55" cy="46" rx="6" ry="4" fill="#4A3B33"/></svg>`},
+ {n:'גביע',w:100,sv:`<svg viewBox="0 0 100 120"><path d="M28 16h44v26q0 22-22 22T28 42z" fill="#FFD166"/><path d="M28 22H14q0 22 18 24M72 22h14q0 22-18 24" stroke="#FFD166" stroke-width="7" fill="none"/><path d="M42 64h16v18H42z" fill="#E0A93B"/><path d="M28 82h44v12H28z" fill="#E0A93B"/></svg>`},
+ {n:'כוכבים',w:140,sv:`<svg viewBox="0 0 140 100">${[[24,30,20],[78,18,15],[112,52,18],[52,70,13],[96,84,11]].map(s=>`<path d="M${s[0]} ${s[1]-s[2]}l${s[2]*0.3} ${s[2]*0.7} ${s[2]*0.75} 0-${s[2]*0.6} ${s[2]*0.5} ${s[2]*0.25} ${s[2]*0.72}-${s[2]*0.7}-${s[2]*0.45}-${s[2]*0.7} ${s[2]*0.45} ${s[2]*0.25}-${s[2]*0.72}-${s[2]*0.6}-${s[2]*0.5} ${s[2]*0.75} 0z" fill="#FFD166"/>`).join('')}</svg>`},
+ {n:'אקווריום',w:150,sv:`<svg viewBox="0 0 150 110"><rect x="8" y="12" width="134" height="86" rx="14" fill="#BFE9FA" stroke="#9FD6F0" stroke-width="6"/><path d="M8 70h134v14q0 14-14 14H22q-14 0-14-14z" fill="#8ECAE6"/><path d="M52 50l22-12v24zM74 44l16-8v18z" fill="#FF9F5A"/><circle cx="104" cy="60" r="5" fill="#fff" opacity=".7"/><path d="M30 92q6-30 16-34" stroke="#5BA85B" stroke-width="6" fill="none"/></svg>`}];
+
+function giftOpen(){
+  if(S.deco[S.room].length>=16){SFX.no();say(430,330,'החדר מלא במתנות! אפשר להזיז אחת החוצה',null,3000);return;}
+  SFX.yay();
+  const g=rnd(GIFTS);
+  const x=140+Math.random()*210,y=86+Math.random()*120;
+  S.deco[S.room].push({n:g.n,sv:g.sv,w:g.w,x:x,y:y});
+  draw();burst(x+g.w/2,y+40,'#FFD166');
+  say(430,330,'מתנה בשבילך: '+g.n+'!','#FFD166',3200);
+}
+function decoDraw(){
+  S.deco[S.room].forEach(d=>{
+    add({x:d.x,y:d.y,w:d.w,h:d.w,drag:1,svg:d.sv,deco:d});
+  });
+  target({x:-900,y:-900,w:3100,h:2600,accept:d=>!!d.deco,drop:(d,cx,cy)=>{
+    if(cx<110){S.deco[S.room]=S.deco[S.room].filter(z=>z!==d.deco);SFX.no();draw();return;}
+    d.deco.x=Math.max(115,Math.min(cx-d.w/2,1230));d.deco.y=Math.max(0,Math.min(cy-d.w/2,660));SFX.put();draw();}});
+}
+
+/* ===== חפצים שאפשר להניח בכל מקום בחדר ===== */
+S.loose={dress:[],kitchen:[],bath:[],bed:[],pet:[],clinic:[],shop:[],salon:[]};
+function canPlace(d){return !!(d.slot||d.ing||d.top||d.prod||d.pet||d.loose);}
+function dropLoose(L){const a=S.loose[S.room];const i=a.indexOf(L);if(i>=0)a.splice(i,1);}
+function placeLoose(d,cx,cy){
+  const a=S.loose[S.room];
+  if(d.loose){d.loose.x=Math.max(132,Math.min(cx-d.w/2,1240-d.w/2));
+    d.loose.y=Math.max(4,Math.min(cy-d.w/2,666));SFX.put();draw();return;}
+  if(a.length>=26){SFX.no();say(400,300,'יש יותר מדי דברים על הרצפה',null,2600);return;}
+  const e={w:Math.round(d.w*0.8),x:Math.max(132,Math.min(cx-d.w/2,1200)),y:Math.max(4,Math.min(cy-d.w/2,660)),sv:d.svg};
+  if(d.slot){e.k='look';e.slot=d.slot;e.val=d.val;}
+  else if(d.ing){e.k='ing';e.n=d.ing.n;}
+  else if(d.top){e.k='top';e.n=d.top.n;}
+  else if(d.prod){e.k='prod';e.n=d.prod.n;}
+  else if(d.pet){e.k='pet';e.n=d.pet.n;}
+  a.push(e);SFX.put();draw();
+}
+function looseDraw(){
+  S.loose[S.room].forEach(e=>{
+    const o={x:e.x,y:e.y,w:e.w,h:e.w,drag:1,svg:e.sv,loose:e};
+    if(e.k==='look'){o.slot=e.slot;o.val=e.val;o.tap=()=>{applyLook(o);dropLoose(e);draw();};}
+    if(e.k==='ing'){o.food=1;o.ing=ING.find(i=>i.n===e.n);o.tap=()=>{S.bowl.ing.push(o.ing);S.bowl.mixed=false;dropLoose(e);SFX.put();draw();};}
+    if(e.k==='top'){o.food=1;o.top=TOP.find(i=>i.n===e.n);
+      o.tap=()=>{if(!S.cake){SFX.no();return;}S.cake.toppings.push({sv:o.top.sv,x:56+Math.random()*110,y:56+Math.random()*54,n:o.top.n});dropLoose(e);SFX.put();draw();};}
+    if(e.k==='prod'){o.food=1;o.prod=PROD.find(i=>i.n===e.n);o.tap=()=>{addCart(o.prod);dropLoose(e);draw();};}
+    if(e.k==='cup'){o.food=1;o.tap=()=>{S[S.sel].mood=1;SFX.eat();dropLoose(e);draw();};}
+    if(e.k==='pet'){o.pet=PETITEMS.find(i=>i.n===e.n);o.tap=()=>{petDrop({pet:o.pet});dropLoose(e);draw();};}
+    add(o);
+  });
+}
+
+/* ========== חדר 4: החנות ========== */
+S.deco.shop=[];S.cart=[];S.list=null;S.coins=0;
+const PROD=[
+ {n:'חלב',sv:`<svg viewBox="0 0 100 100"><path d="M34 30h32v54H34z" fill="#EAF4FF" stroke="#B9D4E8" stroke-width="3"/><path d="M34 30l16-14 16 14z" fill="#D6E9F7" stroke="#B9D4E8" stroke-width="3"/><rect x="38" y="52" width="24" height="16" rx="4" fill="#8ECAE6"/></svg>`},
+ {n:'לחם',sv:`<svg viewBox="0 0 100 100"><path d="M20 54q0-22 30-22t30 22v20q0 8-8 8H28q-8 0-8-8z" fill="#D9A05B"/><path d="M26 54q0-14 24-14t24 14z" fill="#E8B96E"/></svg>`},
+ {n:'תפוח',sv:`<svg viewBox="0 0 100 100"><path d="M50 36c14-8 30 2 30 20s-14 30-30 30-30-12-30-30 16-28 30-20z" fill="#E05260"/><path d="M50 36v-12" stroke="#7B4A2A" stroke-width="5"/><path d="M50 28q12-10 18-4-4 10-18 4z" fill="#5BA85B"/></svg>`},
+ {n:'בננות',sv:`<svg viewBox="0 0 100 100"><path d="M22 38q6 46 54 42-16-14-18-44-18 8-36 2z" fill="#FFD95B"/><path d="M30 34q8 40 46 44" stroke="#E8C14A" stroke-width="4" fill="none"/></svg>`},
+ {n:'גבינה',sv:`<svg viewBox="0 0 100 100"><path d="M18 48l50-18 18 18v26H18z" fill="#FFD166"/><circle cx="36" cy="60" r="6" fill="#F0B93B"/><circle cx="58" cy="66" r="5" fill="#F0B93B"/><circle cx="72" cy="56" r="4" fill="#F0B93B"/></svg>`},
+ {n:'שוקולד',sv:`<svg viewBox="0 0 100 100"><rect x="26" y="28" width="48" height="46" rx="6" fill="#7B4B2E"/>${[0,1].map(r=>[0,1,2].map(c=>`<rect x="${31+c*15}" y="${33+r*22}" width="12" height="18" rx="3" fill="#9C6240"/>`).join('')).join('')}</svg>`},
+ {n:'גלידה',sv:`<svg viewBox="0 0 100 100"><path d="M34 52h32l-16 36z" fill="#D9A05B"/><circle cx="40" cy="44" r="14" fill="#FF8FA3"/><circle cx="60" cy="44" r="14" fill="#9BE3C8"/><circle cx="50" cy="32" r="14" fill="#FFF3C4"/></svg>`},
+ {n:'מיץ',sv:`<svg viewBox="0 0 100 100"><path d="M36 34h28v46a6 6 0 01-6 6H42a6 6 0 01-6-6z" fill="#FF9F5A"/><rect x="42" y="22" width="16" height="12" rx="4" fill="#E0845B"/><rect x="40" y="46" width="20" height="16" rx="4" fill="#fff" opacity=".6"/></svg>`},
+ {n:'ביצים',sv:`<svg viewBox="0 0 100 100"><path d="M18 50h64v26H18z" fill="#E8DCC8"/><ellipse cx="34" cy="48" rx="13" ry="16" fill="#FFF6E6" stroke="#E6D7BE" stroke-width="3"/><ellipse cx="60" cy="48" rx="13" ry="16" fill="#FFF6E6" stroke="#E6D7BE" stroke-width="3"/></svg>`},
+ {n:'עגבנייה',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="58" r="26" fill="#E8394A"/><path d="M50 32l-10-8 6 12-14-2 10 8 12-4z" fill="#5BA85B"/><circle cx="42" cy="50" r="6" fill="#fff" opacity=".35"/></svg>`},
+ {n:'עוגיות',sv:`<svg viewBox="0 0 100 100"><circle cx="38" cy="56" r="18" fill="#C98A5E"/><circle cx="62" cy="48" r="18" fill="#D9A05B"/>${[[34,52],[44,62],[58,42],[68,54]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#5C3C22"/>`).join('')}</svg>`},
+{n:'דגנים',sv:`<svg viewBox="0 0 100 100"><path d="M26 32h48v46a8 8 0 01-8 8H34a8 8 0 01-8-8z" fill="#E05260"/><rect x="34" y="44" width="32" height="26" rx="5" fill="#FFF3C4"/><circle cx="44" cy="56" r="5" fill="#C98A5E"/><circle cx="56" cy="60" r="5" fill="#C98A5E"/></svg>`},
+ {n:'פסטה',sv:`<svg viewBox="0 0 100 100"><path d="M34 26h32v56a6 6 0 01-6 6H40a6 6 0 01-6-6z" fill="#FFE9A8" stroke="#E8C14A" stroke-width="3"/>${[0,1,2,3].map(i=>`<rect x="${38+i*7}" y="34" width="4" height="42" rx="2" fill="#F0C96B"/>`).join('')}</svg>`},
+ {n:'יוגורט',sv:`<svg viewBox="0 0 100 100"><path d="M32 36h36l-5 44a6 6 0 01-6 5H43a6 6 0 01-6-5z" fill="#fff" stroke="#DCD4CA" stroke-width="3"/><path d="M30 30h40v10H30z" fill="#FF8FA3"/><circle cx="50" cy="58" r="8" fill="#FFB3C1"/></svg>`},
+ {n:'אבטיח',sv:`<svg viewBox="0 0 100 100"><path d="M18 60a32 32 0 0064 0z" fill="#E8394A"/><path d="M14 60a36 36 0 0072 0h-6a30 30 0 01-60 0z" fill="#7DC95E"/>${[[38,70],[52,74],[64,68]].map(p=>`<ellipse cx="${p[0]}" cy="${p[1]}" rx="2.6" ry="4" fill="#3A3340"/>`).join('')}</svg>`},
+ {n:'גזר',sv:`<svg viewBox="0 0 100 100"><path d="M50 86L34 40q14-8 32 0z" fill="#FF9F5A"/><path d="M50 36l-8-14 12 6 4-16 6 16 10-6-10 16z" fill="#5BA85B"/></svg>`},
+ {n:'דבש',sv:`<svg viewBox="0 0 100 100"><path d="M36 34h28v34a14 14 0 01-28 0z" fill="#FFC94D"/><rect x="42" y="22" width="16" height="12" rx="4" fill="#C98A5E"/><path d="M36 74q14 10 28 0v6a14 14 0 01-28 0z" fill="#E0A93B"/></svg>`},
+ {n:'פרחים',sv:`<svg viewBox="0 0 100 100"><path d="M50 86V46" stroke="#5BA85B" stroke-width="6"/><path d="M50 62q-16-4-18-16 14-2 18 16z" fill="#5BA85B"/>${[0,1,2,3,4].map(i=>`<ellipse cx="${50+Math.cos(i*1.26)*14}" cy="${36+Math.sin(i*1.26)*14}" rx="9" ry="9" fill="#FF8FA3"/>`).join('')}<circle cx="50" cy="36" r="8" fill="#FFF3C4"/></svg>`}];
+function cartSVG(){
+  const c=S.cart;
+  return `<svg viewBox="0 0 180 150">
+   ${c.slice(0,6).map((p,i)=>`<g transform="translate(${18+(i%3)*50},${i<3?6:40}) scale(.5)">${p.sv}</g>`).join('')}
+   <path d="M14 60h152l-16 72q-2 10-12 10H42q-10 0-12-10z" fill="#FF8FA3"/>
+   <path d="M14 60h152l-4 18H18z" fill="#E06F85"/>
+   ${[0,1,2,3].map(i=>`<path d="M${40+i*26} 82v56" stroke="#E06F85" stroke-width="4"/>`).join('')}
+   <path d="M20 60q70 14 140 0" stroke="#fff" stroke-width="0" fill="none"/>
+   ${c.length?`<circle cx="156" cy="52" r="20" fill="#5B4A6F"/><text x="156" y="60" font-size="24" font-weight="800" fill="#fff" text-anchor="middle">${c.length}</text>`:''}
+  </svg>`;
+}
+function roomShop(){
+  setScene('shop|'+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#E9F5DF')}"/>
+   ${[0,1,2,3,4,5,6,7,8,9].map(i=>`<rect x="${i*128}" y="0" width="64" height="566" fill="${shade(WALL('#E9F5DF'),-8)}" opacity=".8"/>`).join('')}
+   <rect y="566" width="1280" height="154" fill="${FLOOR('#CFB79B')}"/><rect y="558" width="1280" height="12" fill="${shade(FLOOR('#CFB79B'),-18)}"/>
+   ${[0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${i*160+40}" y="574" width="110" height="138" rx="8" fill="${shade(FLOOR('#CFB79B'),-6)}"/>`).join('')}
+   ${SHELF(694,172,570)}${SHELF(694,280,570)}${SHELF(694,388,570)}
+   ${DEC.art(148,96,116,96,0)}
+   ${DEC.plant(300,96,1.1,'#4E9B3A')}
+   <g transform="translate(140,250)"><rect width="120" height="170" rx="12" fill="#CFE6F2" stroke="#fff" stroke-width="6"/>
+     <rect x="12" y="14" width="96" height="62" rx="7" fill="#EAF7FF"/><rect x="12" y="88" width="96" height="62" rx="7" fill="#EAF7FF"/>
+     <circle cx="60" cy="80" r="5" fill="#8ECAE6"/></g>
+   ${DEC.rug(760,672,150,36,'#9BD67A','#D6EFC4')}
+   <!-- דלפק -->
+   <rect x="100" y="452" width="486" height="26" rx="10" fill="#EFE3D2"/>
+   <rect x="100" y="478" width="486" height="90" fill="#C98A5E"/>
+   <rect x="120" y="496" width="200" height="22" rx="8" fill="#B0714A"/>
+   <rect x="360" y="496" width="200" height="22" rx="8" fill="#B0714A"/>
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  PROD.forEach((p,i)=>add({x:700+(i%6)*94,y:[88,196,304][Math.floor(i/6)],w:80,h:80,drag:1,svg:p.sv,prod:p,food:1,tap:()=>addCart(p)}));
+  // עגלה
+  add({x:130,y:326,w:180,h:150,drag:1,svg:cartSVG(),cart:1,
+    tap:()=>{if(!S.cart.length){SFX.no();burst(220,380,'#FF8FA3');return;}
+      S.cart=[];S.coins=0;SFX.put();roomShop();burst(220,380,'#FF8FA3');}});
+  target({x:130,y:326,w:180,h:150,accept:d=>!!d.prod,drop:d=>addCart(d.prod)});
+  // קופה
+  add({x:366,y:316,w:170,h:150,tap:()=>{
+    if(!S.cart.length){SFX.no();say(240,150,'העגלה ריקה',null,1800);return;}
+    SFX.ding();say(240,150,'לשלם: '+S.cart.length+' מטבעות','#FFD166',3800);},
+    svg:`<svg viewBox="0 0 170 150">
+     <rect x="18" y="52" width="134" height="76" rx="12" fill="#8ECAE6"/>
+     <rect x="30" y="18" width="100" height="42" rx="10" fill="#6FB3E0"/>
+     <rect x="42" y="28" width="76" height="22" rx="6" fill="#EAF7FF"/>
+     <text x="80" y="46" font-size="20" font-weight="800" fill="#5B4A6F" text-anchor="middle" font-family="inherit">${S.cart.length?S.cart.length-S.coins:0}</text>
+     ${[0,1,2].map(r=>[0,1,2].map(c=>`<circle cx="${44+c*30}" cy="${74+r*18}" r="7" fill="#EAF7FF"/>`).join('')).join('')}
+     <rect x="18" y="112" width="134" height="16" rx="8" fill="#5FA0CC"/></svg>`});
+  target({x:366,y:316,w:170,h:150,accept:d=>d.coin,drop:()=>pay()});
+  // ערימת מטבעות
+  add({x:168,y:596,w:98,h:98,drag:1,coin:1,tap:()=>pay(),svg:`<svg viewBox="0 0 92 92">
+    <ellipse cx="46" cy="66" rx="30" ry="12" fill="#E0A93B"/><ellipse cx="46" cy="58" rx="30" ry="12" fill="#FFD166"/>
+    <ellipse cx="46" cy="50" rx="30" ry="12" fill="#E0A93B"/><ellipse cx="46" cy="42" rx="30" ry="12" fill="#FFD166"/>
+    <text x="46" y="48" font-size="18" font-weight="800" fill="#B5831F" text-anchor="middle" font-family="inherit">₪</text></svg>`});
+  // רשימת קניות
+  add({x:600,y:140,w:88,h:110,tap:shopList,svg:`<svg viewBox="0 0 88 110">
+    <rect x="8" y="8" width="72" height="94" rx="10" fill="#fff" stroke="#C9B8A8" stroke-width="4"/>
+    ${[0,1,2].map(i=>`<circle cx="24" cy="${32+i*22}" r="6" fill="#7DC95E"/><rect x="36" y="${27+i*22}" width="34" height="8" rx="4" fill="#DDD3C6"/>`).join('')}</svg>`});
+  looseDraw();decoDraw();drawChars();
+  gems();
+  save();
+}
+function addCart(p){
+  if(S.cart.length>=6){SFX.no();burst(220,380,'#E05260');return;}
+  S.cart.push(p);S.coins=0;SFX.put();roomShop();
+}
+function shopList(){
+  if(S.list){SFX.tap();sayIcons(126,140,S.list.map(o=>o.sv),'#7DC95E');return;}
+  SFX.bell();S.list=[...PROD].sort(()=>Math.random()-.5).slice(0,3);S.cart=[];S.coins=0;roomShop();sayIcons(126,140,S.list.map(o=>o.sv),'#7DC95E');
+}
+function pay(){
+  if(!S.cart.length){SFX.no();burst(450,400,'#FFD166');return;}
+  S.coins++;SFX.ding();
+  if(S.coins>=S.cart.length){
+    SFX.yay();burst(450,380,'#FFD166');
+    let t='תודה רבה! קנייה מוצלחת';
+    if(S.list){const names=S.cart.map(x=>x.n),miss=S.list.filter(o=>!names.includes(o.n));
+      t=miss.length?'תודה! אבל שכחנו '+miss[0].n:'הכל מהרשימה! אלופה!';}
+    S.cart=[];S.coins=0;S.list=null;roomShop();say(330,120,t,'#7DC95E',5000);
+  }else{roomShop();say(330,150,'עוד '+(S.cart.length-S.coins)+' מטבעות','#FFD166',2200);}
+}
+
+/* ========== חדר 1: הלבשה ואיפור ========== */
+const C={pink:'#FF8FA3',red:'#E05260',purple:'#8E6BD6',mint:'#5BC0BE',sky:'#6FB3E0',
+ yellow:'#FFC94D',orange:'#FF9F5A',green:'#7DC95E',white:'#FFFFFF',black:'#3A3340',
+ cream:'#FFE8CF',brown:'#9B6B45',lilac:'#C3A6E8',teal:'#3FA8A0'};
+
+function svDress(c){return `<svg viewBox="0 0 100 100"><path d="M34 12h32l-6 14 16 52q-26 10-52 0l16-52z" fill="${c}"/>
+ <path d="M34 12q16 10 32 0l-4 8q-12 6-24 0z" fill="#fff" opacity=".35"/></svg>`;}
+function svShirt(c){return `<svg viewBox="0 0 100 100"><path d="M30 20h40l14 10-8 12-6-4v34H30V38l-6 4-8-12z" fill="${c}"/></svg>`;}
+function svPants(c){return `<svg viewBox="0 0 100 100"><path d="M28 22h44v16l-6 44H52l-2-30-2 30H34l-6-44z" fill="${c}"/></svg>`;}
+function svSkirt(c){return `<svg viewBox="0 0 100 100"><path d="M30 28h40l14 48q-34 12-68 0z" fill="${c}"/></svg>`;}
+function svShoes(c){return `<svg viewBox="0 0 100 100"><ellipse cx="32" cy="60" rx="22" ry="13" fill="${c}"/>
+ <ellipse cx="70" cy="60" rx="22" ry="13" fill="${c}"/></svg>`;}
+function svWig(c){return `<svg viewBox="0 0 100 100"><path d="M50 14c-24 0-34 18-34 38 0 16 2 28 4 34 1 7 10 6 10-1 0-12-2-26-1-34 6 6 14 9 21 9s15-3 21-9c1 8-1 22-1 34 0 7 9 8 10 1 2-6 4-18 4-34 0-20-10-38-34-38z" fill="${c}"/></svg>`;}
+function svLips(c){return `<svg viewBox="0 0 100 100"><rect x="42" y="26" width="16" height="42" rx="7" fill="${c}"/>
+ <rect x="38" y="62" width="24" height="22" rx="6" fill="#D8D2E0"/></svg>`;}
+function svBlush(c){return `<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="26" fill="#F5EFE8"/>
+ <circle cx="50" cy="52" r="18" fill="${c}" opacity=".85"/></svg>`;}
+function svShadow(c){return `<svg viewBox="0 0 100 100"><rect x="20" y="36" width="60" height="30" rx="8" fill="#E8E0F0"/>
+ <circle cx="37" cy="51" r="10" fill="${c}"/><circle cx="63" cy="51" r="10" fill="${c}" opacity=".6"/></svg>`;}
+function svGlass(c){return `<svg viewBox="0 0 100 100"><circle cx="34" cy="52" r="15" fill="none" stroke="${c}" stroke-width="5"/>
+ <circle cx="68" cy="52" r="15" fill="none" stroke="${c}" stroke-width="5"/><path d="M49 50h4M19 48h-6M83 48h6" stroke="${c}" stroke-width="5" stroke-linecap="round"/></svg>`;}
+function svNeck(c){return `<svg viewBox="0 0 100 100"><path d="M26 32q24 30 48 0" stroke="${c}" stroke-width="6" fill="none"/>
+ <circle cx="50" cy="60" r="10" fill="${c}"/></svg>`;}
+function svHat(t){return `<svg viewBox="0 0 200 60"><g transform="translate(0,16)">${hatSVG(t)}</g></svg>`;}
+function svWings(c){return `<svg viewBox="0 0 100 100"><path d="M48 50q-40-30-34 10 4 30 34 14z" fill="${c}"/>
+ <path d="M52 50q40-30 34 10-4 30-34 14z" fill="${c}"/></svg>`;}
+
+const SHELF=(x,y,w)=>`<rect x="${x}" y="${y}" width="${w}" height="12" rx="6" fill="#D9A77B"/>
+ <rect x="${x}" y="${y+12}" width="${w}" height="7" rx="3" fill="#BF8759"/>`;
+
+function roomDress(){
+  setScene('dress|'+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#FFE1EA')}"/>
+   <rect y="548" width="1280" height="172" fill="${FLOOR('#E8C3A0')}"/>
+   <rect y="540" width="1280" height="12" fill="${shade(FLOOR('#E8C3A0'),-18)}"/>
+   ${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${i*170}" y="556" width="4" height="164" fill="${shade(FLOOR('#E8C3A0'),-8)}"/>`).join('')}
+   <!-- מראה -->
+   <circle cx="400" cy="300" r="186" fill="#E8B5C6"/>
+   <circle cx="400" cy="300" r="170" fill="#F6FBFF"/>
+   <circle cx="400" cy="300" r="170" fill="#CFEAF7" opacity=".5"/>
+   <path d="M300 180q60 30 100 0-40 90-100 110z" fill="#fff" opacity=".45"/>
+   ${[1,2,3,4,5].map(i=>`<circle cx="${400+Math.cos(i*1.2)*186}" cy="${300+Math.sin(i*1.2)*186}" r="11" fill="#FFD166"/>`).join('')}
+   ${DEC.rug(430,648,186,54,'#F2B8C6','#FBDCE4')}
+   ${DEC.art(136,74,106,92,1)}
+   ${DEC.garland(640,34,560)}
+   ${DEC.plant(286,560,1,'#5BA85B')}
+   <!-- קולב/שידה שמאל -->
+   <rect x="128" y="470" width="150" height="90" rx="14" fill="#C98A5E"/>
+   <rect x="140" y="486" width="126" height="26" rx="8" fill="#B0714A"/>
+   <!-- כיור -->
+   <rect x="128" y="596" width="152" height="96" rx="18" fill="#F3F7FA"/>
+   <ellipse cx="204" cy="628" rx="56" ry="22" fill="#CFE3EE"/>
+   <rect x="196" y="556" width="16" height="42" rx="7" fill="#B9C7D2"/>
+   <path d="M204 560h34v16" stroke="#B9C7D2" stroke-width="15" fill="none" stroke-linecap="round"/>
+   <!-- מדפים -->
+   ${SHELF(646,196,612)}${SHELF(646,316,612)}${SHELF(646,436,612)}
+   <rect x="646" y="556" width="612" height="104" rx="16" fill="#C98A5E"/>
+   <rect x="658" y="572" width="588" height="20" rx="8" fill="#B0714A"/>
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  // יעד: הדמות
+  selector(430,646);
+  const kq=P('kid');target({x:kq[0]-20,y:kq[1],w:kq[2]+40,h:kq[2]*1.8,accept:d=>!!d.slot,drop:(d)=>applyLook(d)});
+  // שורות מדפים
+  const row=(y,arr)=>arr.forEach((it,i)=>{if(it)add(Object.assign({x:666+i*100,y:y,w:84,h:84,drag:1,tap:()=>applyLook(it)},it));});
+  row(112,[{svg:svDress(C.pink),slot:'dress',val:C.pink},{svg:svDress(C.sky),slot:'dress',val:C.sky},
+    {svg:svDress(C.yellow),slot:'dress',val:C.yellow},{svg:svDress(C.purple),slot:'dress',val:C.purple},
+    {svg:svDress(C.mint),slot:'dress',val:C.mint},{svg:svWings('#FFF3B0'),slot:'wings',val:'#FFF3B0'}]);
+  row(232,[{svg:svShirt(C.white),slot:'shirt',val:C.white},{svg:svShirt(C.orange),slot:'shirt',val:C.orange},
+    {svg:svPants(C.sky),slot:'pants',val:'#5B86C4'},{svg:svPants(C.black),slot:'pants',val:C.black},
+    {svg:svSkirt(C.red),slot:'skirt',val:C.red},{svg:svSkirt(C.lilac),slot:'skirt',val:C.lilac}]);
+  row(352,[{svg:svWig('#F0C96B'),slot:'wig',val:'#F0C96B'},{svg:svWig('#E06F85'),slot:'wig',val:'#E06F85'},
+    {svg:svWig('#5BC0BE'),slot:'wig',val:'#5BC0BE'},{svg:svWig('#8E6BD6'),slot:'wig',val:'#8E6BD6'},
+    {svg:svShoes(C.red),slot:'shoes',val:C.red},{svg:svShoes('#F0C96B'),slot:'shoes',val:'#F0C96B'}]);
+  row(466,[{svg:svLips('#D6283C'),slot:'lips',val:'#D6283C'},{svg:svLips('#FF7BA0'),slot:'lips',val:'#FF7BA0'},
+    {svg:svLips('#8E3B8E'),slot:'lips',val:'#8E3B8E'},{svg:svBlush('#FF8FA3'),slot:'blush',val:'#FF8FA3'},
+    {svg:svShadow('#6FB3E0'),slot:'shadow',val:'#6FB3E0'},{svg:svShadow('#7DC95E'),slot:'shadow',val:'#7DC95E'}]);
+  row(576,[{svg:svGlass(C.black),slot:'glasses',val:C.black},{svg:svGlass('#E05260'),slot:'glasses',val:'#E05260'},
+    {svg:svNeck('#FFC94D'),slot:'neck',val:'#FFC94D'}]);
+  // כובעים (רחבים)
+  [['crown','#FFD166'],['bow','#FF8FA3'],['cap','#6FB3E0']].forEach((h,i)=>
+    add({x:966+i*100,y:584,w:92,h:56,drag:1,svg:svHat({k:h[0],c:h[1]}),slot:'hat',val:{k:h[0],c:h[1]},
+      tap:()=>applyLook({slot:'hat',val:{k:h[0],c:h[1]}})}));
+  // ברז – שוטף איפור
+  add({x:190,y:548,w:70,h:60,tap:()=>{SFX.water();
+    const L=S[S.sel].look,had=L.lips||L.blush||L.shadow;
+    L.lips=L.blush=L.shadow=null;draw();
+    say(430,96,had?'איזה כיף, פנים נקיות!':'הפנים כבר נקיות',null,2000);
+    burst(410,420,'#8ECAE6');},
+    svg:`<svg viewBox="0 0 70 60"><circle cx="35" cy="30" r="24" fill="#fff" opacity=".01"/></svg>`});
+  // קולב – מוריד בגדים
+  add({x:150,y:398,w:92,h:76,tap:()=>{const L=S[S.sel].look;L.dress=L.skirt=L.wig=L.hat=L.glasses=L.neck=L.wings=null;L.shirt=S.sel==='kid'?'#FFC94D':'#6FB3E0';L.pants=S.sel==='kid'?'#5B86C4':'#55617A';L.shoes=S.sel==='kid'?'#E05260':'#46506B';
+    SFX.put();draw();say(430,96,'מתחילים מהתחלה!',null,1800);},
+    svg:`<svg viewBox="0 0 92 76"><path d="M46 14a8 8 0 118 8c0 6-8 6-8 12" stroke="#8A6A52" stroke-width="6" fill="none"/>
+    <path d="M46 34L12 58h68z" fill="none" stroke="#8A6A52" stroke-width="7" stroke-linejoin="round"/></svg>`});
+  // פעמון – מזמין אותך
+  add({x:150,y:452,w:84,h:84,tap:bellRing,svg:`<svg viewBox="0 0 100 100">
+    <path d="M50 20c-16 0-24 12-24 28 0 12-6 16-6 22h60c0-6-6-10-6-22 0-16-8-28-24-28z" fill="#FFD166"/>
+    <circle cx="50" cy="16" r="6" fill="#E0A93B"/><path d="M38 76a12 12 0 0024 0z" fill="#E0A93B"/></svg>`});
+  // מראה – מסתכלת על עצמה
+  add({x:250,y:140,w:40,h:40,tap:()=>{SFX.yay();burst(400,260,'#FF8FA3');
+    say(500,60,rnd(['אני אוהבת את זה!','וואו, יפה!','עוד! עוד!']),null,2000);},
+    svg:`<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fff" opacity=".01"/></svg>`});
+  decoDraw();looseDraw();drawChars();
+  gems();
+  save();
+}
+function applyLook(d,who){
+  if(!d.slot)return;const L=S[who||S.sel].look;
+  if(JSON.stringify(L[d.slot])===JSON.stringify(d.val)){L[d.slot]=null;SFX.no();draw();return;}
+  if(d.slot==='dress'){L.shirt=L.pants=L.skirt=null;}
+  if(d.slot==='shirt'||d.slot==='pants'||d.slot==='skirt'){L.dress=null;}
+  L[d.slot]=d.val;SFX.put();burst(P(who||S.sel)[0]+70,P(who||S.sel)[1]+110,'#FFD166');draw();
+}
+function feed(who,d){
+  SFX.eat();S[who].mood=1;const q=P(who);
+  burst(q[0]+q[2]/2,q[1]+q[2]*0.5,'#FF8FA3');
+  if(d.loose)dropLoose(d.loose);
+  draw();
+}
+function selector(x,y){
+  CHARS.forEach((w,i)=>add({x:x+i*58,y:y,w:54,h:54,tap:()=>{S.sel=w;SFX.tap();draw();burst(x+i*58+27,y+10,'#FFD166');},
+    svg:`<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="25" fill="#fff" stroke="${S.sel===w?'#FFD166':'#E6DCD2'}" stroke-width="${S.sel===w?5:3}"/>
+     <g transform="translate(-13,2) scale(.4)"><circle cx="100" cy="82" r="52" fill="${S[w].skin}"/>${S[w].style<0?'':`<path d="M48 60q10-40 52-40t52 40q-10-24-52-24T48 60z" fill="${HC(S[w].hair)}"/>`}
+     <circle cx="84" cy="86" r="7" fill="#392B2B"/><circle cx="118" cy="86" r="7" fill="#392B2B"/></g></svg>`}));
+}
+function P(who){return S.pos[S.room][who];}
+let LIE=null;
+function drawOne(who){
+  const o=LIE&&LIE[who],q=o?[o.x,o.y,o.w]:P(who);let rot=o?(o.rot||0):0;
+  if(S.party&&!o)rot=(who==='kid'?-7:who==='me'?6:-5);
+  const x=q[0],y=q[1],w=q[2];
+  const el=E(`<div class="item thin" style="left:${x}px;top:${y}px;width:${w}px;height:${w*1.8}px;${rot?'transform:rotate('+rot+'deg);':''}">${charSVG(S[who],w)}</div>`);
+  el._d={w:w,h:w*1.8,svg:charSVG(S[who],w),drag:!o,char:who,
+    tap:()=>{SFX.pop();S.sel=who;if(who==='me'&&S.task&&S.room==='dress')judge(x,y);else nextMood(who,x,y,w);}};
+  if(S.sel===who&&!o){
+    const mk=E(`<div class="item thin" style="left:${x+w*0.06}px;top:${y+w*1.62}px;width:${w*0.88}px;height:${w*0.3}px">
+      <svg viewBox="0 0 100 34"><ellipse cx="50" cy="17" rx="48" ry="15" fill="#FFD166" opacity=".5"/>
+      <ellipse cx="50" cy="17" rx="34" ry="10" fill="#FFF3C4" opacity=".65"/></svg></div>`);
+    mk._d={};objs.appendChild(mk);
+  }
+  objs.appendChild(el);
+  if(S.party&&!o)add({x:x+w*0.72,y:Math.max(2,y-50),w:66,h:60,svg:`<svg viewBox="0 0 66 60">
+    <path d="M18 44V14l22-6v30" stroke="#8E6BD6" stroke-width="5" fill="none"/><circle cx="13" cy="46" r="7" fill="#8E6BD6"/><circle cx="35" cy="40" r="7" fill="#8E6BD6"/>
+    <path d="M52 26V8" stroke="#FF8FA3" stroke-width="4"/><circle cx="48" cy="28" r="5" fill="#FF8FA3"/></svg>`});
+  target({x:x-16,y:y,w:w+32,h:w*1.8,accept:d=>!!d.slot||!!d.food,
+    drop:d=>{if(d.food)feed(who,d);else applyLook(d,who);}});
+  return el;
+}
+function drawKid(){return drawOne('kid');}
+function drawMe(){return drawOne('me');}
+const MOODTXT=[['אני רגועה','אני רגוע'],['אני כל כך שמחה!','אני כל כך שמח!'],
+  ['וואו! מה זה?','וואו! מה זה?'],['אני קצת עצובה','אני קצת עצוב'],['בלההה!','בלההה!']];
+function nextMood(who,x,y,w){
+  const c=S[who];c.mood=((c.mood||0)+1)%5;
+  draw();
+  if(c.mood===1)burst(x+w/2,y+w*0.35,'#FF8FA3');
+  const g=who==='kid'?0:1,nm=c.name?c.name+': ':'';
+  say(x+w*0.7,Math.max(4,y-120),nm+MOODTXT[c.mood][g],who==='kid'?'#FFB3C1':'#8ECAE6',2400);
+}
+const CHARS=['kid','me','kid2'];
+function drawChars(){
+  CHARS.forEach(w=>drawOne(w));
+  target({x:-900,y:-900,w:3100,h:2600,accept:d=>!!d.char,drop:(d,cx,cy,px,py)=>{
+    if(px<112){
+      const i=Math.floor((py-6)/86);
+      if(i>=0&&i<ROOMS.length){const r=ROOMS[i].k;
+        if(r!==S.room){S.pos[r][d.char]=[260+Math.random()*120,S.pos[r][d.char][1],S.pos[r][d.char][2]];
+          S.room=r;SFX.put();draw();return;}}
+      SFX.no();draw();return;}
+    const q=P(d.char);
+    q[0]=Math.max(115,Math.min(cx-d.w/2,1200));q[1]=Math.max(0,Math.min(cy-d.h/2,640-d.h*0.4));SFX.put();draw();}});
+}
+
+/* ===== התפקיד שלך: פעמון, בקשות ותגובות ===== */
+const HE={dress:'שמלה',shirt:'חולצה',pants:'מכנסיים',skirt:'חצאית',shoes:'נעליים',wig:'פאה',
+ hat:'כובע',glasses:'משקפיים',lips:'שפתון',blush:'סומק',shadow:'צלליות',neck:'שרשרת',wings:'כנפיים'};
+const TASKS=[
+ {t:'אנחנו הולכים לים!',need:['hat','glasses']},
+ {t:'יש מסיבת יום הולדת!',need:['dress','hat']},
+ {t:'בחוץ יורד גשם קפוא',need:['pants','shoes']},
+ {t:'תלבישי אותי הכי מצחיק שיש',need:['wings','wig']},
+ {t:'הולכים לצלם תמונה חגיגית',need:['dress','neck']}
+];
+const QS=['למה בחרת את זה?','איזה צבע אהבת יותר?','מה נלביש עכשיו?','גם לי מתאים כזה?','זה שלך או שלי?'];
+const SLOTIC={dress:()=>svDress('#FF8FA3'),hat:()=>svHat({k:'crown',c:'#FFD166'}),glasses:()=>svGlass('#3A3340'),
+ pants:()=>svPants('#5B86C4'),shoes:()=>svShoes('#E05260'),wig:()=>svWig('#F0C96B'),neck:()=>svNeck('#FFC94D'),
+ wings:()=>svWings('#FFF3B0'),shirt:()=>svShirt('#FFFFFF'),skirt:()=>svSkirt('#E05260'),lips:()=>svLips('#D6283C'),
+ blush:()=>svBlush('#FF8FA3'),shadow:()=>svShadow('#6FB3E0')};
+function taskIcons(){return S.task.need.map(s=>(SLOTIC[s]||SLOTIC.dress)());}
+function bellRing(){
+  SFX.bell();S.task=rnd(TASKS);draw();
+  setTimeout(()=>sayIcons(420,30,taskIcons(),'#8ECAE6'),200);
+}
+function judge(x,y){
+  if(!S.task){S.me.mood=((S.me.mood||0)+1)%5;SFX.pop();draw();return;}
+  const miss=S.task.need.filter(s=>!S.kid.look[s]);
+  if(!miss.length){S.me.mood=1;S.task=null;SFX.yay();draw();burst(x+70,y+60,'#FFD166');}
+  else{S.me.mood=2;draw();sayIcons(420,30,miss.map(s=>(SLOTIC[s]||SLOTIC.dress)()),'#8ECAE6');}
+}
+/* ========== חדר 2: מטבח ========== */
+S.pan=null;S.blend={items:[],done:false};
+function panSVG(){
+  const p=S.pan;
+  return `<svg viewBox="0 0 150 108">
+   <ellipse cx="66" cy="60" rx="56" ry="24" fill="#4A4F57"/>
+   <ellipse cx="66" cy="54" rx="56" ry="24" fill="#6A7079"/>
+   <ellipse cx="66" cy="54" rx="46" ry="18" fill="#3C4149"/>
+   ${p?`<ellipse cx="66" cy="52" rx="${p.cooked?30:26}" ry="${p.cooked?13:11}" fill="${p.cooked?shade(p.c,-18):p.c}"/>
+       ${p.cooked?`<ellipse cx="60" cy="49" rx="9" ry="5" fill="#FFF3C4" opacity=".7"/>`:''}`:''}
+   ${p&&p.cooked?[0,1,2].map(i=>`<path d="M${44+i*22} 30q-5-9 0-16" stroke="#fff" stroke-width="3" fill="none" opacity=".55"/>`).join(''):''}
+   <rect x="116" y="46" width="32" height="12" rx="6" fill="#3C4149"/></svg>`;
+}
+function panTap(){
+  if(!S.pan){S.pan={n:'ביצה',c:'#FFE6A7',sv:ING[1].sv,cooked:false};SFX.put();roomKitchen();burst(1130,410,'#FFE6A7');return;}
+  if(!S.pan.cooked){S.pan.cooked=true;SFX.mix();roomKitchen();burst(1130,400,'#FF9F5A');return;}
+  const f=S.pan;S.pan=null;
+  S.loose.kitchen.push({k:'ing',n:f.n,sv:f.sv,w:64,x:1090,y:520});
+  SFX.ding();roomKitchen();burst(1130,520,'#FFD166');
+}
+function blendSVG(){
+  const b=S.blend,col=b.items.length?avg(b.items.map(i=>i.c)):null;
+  return `<svg viewBox="0 0 118 152">
+   <rect x="18" y="96" width="82" height="46" rx="10" fill="#B6BCC4"/>
+   <circle cx="78" cy="118" r="8" fill="#E05260"/>
+   <rect x="26" y="14" width="66" height="84" rx="8" fill="#EAF4FA" opacity=".85" stroke="#C9D6E0" stroke-width="4"/>
+   ${col?`<path d="M30 ${b.done?34:56}h58v40q0 8-8 8H38q-8 0-8-8z" fill="${col}"/>`:''}
+   ${!b.done&&b.items.length?b.items.map((it,i)=>`<circle cx="${40+i*16}" cy="${74+(i%2)*10}" r="9" fill="${it.c}"/>`).join(''):''}
+   <rect x="22" y="4" width="74" height="12" rx="6" fill="#9BA3AC"/></svg>`;
+}
+function blendTap(){
+  const b=S.blend;
+  if(!b.items.length){b.items.push({c:rnd(['#E8394A','#FFD95B','#C3A6E8','#7DC95E'])});SFX.put();roomKitchen();burst(950,400,'#FF8FA3');return;}
+  if(!b.done){b.done=true;SFX.mix();roomKitchen();burst(950,390,'#C3A6E8');return;}
+  const col=avg(b.items.map(i=>i.c));S.blend={items:[],done:false};
+  S.loose.kitchen.push({k:'cup',n:'שייק',w:64,x:880,y:520,
+    sv:`<svg viewBox="0 0 100 100"><path d="M32 30h36l-5 52a8 8 0 01-8 7H45a8 8 0 01-8-7z" fill="${col}"/><path d="M30 24h40v8H30z" fill="#fff" opacity=".8"/><rect x="56" y="6" width="7" height="24" rx="3" fill="#FF8FA3" transform="rotate(12 59 18)"/></svg>`});
+  SFX.yay();roomKitchen();burst(950,520,'#FF8FA3');
+}
+const ING=[
+ {n:'קמח',c:'#F6EBD8',sv:`<svg viewBox="0 0 100 100"><path d="M28 30h44l6 52H22z" fill="#EADFC8"/><rect x="26" y="22" width="48" height="12" rx="5" fill="#D9CBAE"/><circle cx="50" cy="56" r="12" fill="#fff"/></svg>`},
+ {n:'ביצה',c:'#FFE6A7',sv:`<svg viewBox="0 0 100 100"><ellipse cx="50" cy="56" rx="26" ry="32" fill="#FFF6E6" stroke="#E6D7BE" stroke-width="3"/><circle cx="50" cy="58" r="13" fill="#FFC94D"/></svg>`},
+ {n:'חלב',c:'#FFFFFF',sv:`<svg viewBox="0 0 100 100"><path d="M34 26h32v56H34z" fill="#EAF4FF" stroke="#B9D4E8" stroke-width="3"/><path d="M34 26l16-14 16 14z" fill="#D6E9F7"/><rect x="38" y="48" width="24" height="18" rx="4" fill="#8ECAE6"/></svg>`},
+ {n:'שוקולד',c:'#8A5A3B',sv:`<svg viewBox="0 0 100 100"><rect x="26" y="30" width="48" height="44" rx="6" fill="#7B4B2E"/>${[0,1].map(r=>[0,1,2].map(c=>`<rect x="${31+c*15}" y="${35+r*21}" width="12" height="17" rx="3" fill="#9C6240"/>`).join('')).join('')}</svg>`},
+ {n:'סוכר',c:'#FFFFFF',sv:`<svg viewBox="0 0 100 100"><path d="M30 38h40v42H30z" fill="#F2F6FA" stroke="#C9D6E0" stroke-width="3"/><rect x="34" y="30" width="32" height="10" rx="4" fill="#DCE6EE"/>${[0,1,2].map(i=>`<rect x="${38+i*10}" y="${48+i*8}" width="9" height="9" rx="2" fill="#fff" stroke="#DCE6EE" stroke-width="2"/>`).join('')}</svg>`},
+{n:'גבינה',c:'#FFD166',sv:`<svg viewBox="0 0 100 100"><path d="M18 48l50-18 18 18v26H18z" fill="#FFD166"/><circle cx="36" cy="60" r="6" fill="#F0B93B"/><circle cx="58" cy="66" r="5" fill="#F0B93B"/><circle cx="72" cy="56" r="4" fill="#F0B93B"/></svg>`},
+ {n:'עגבנייה',c:'#E8394A',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="58" r="26" fill="#E8394A"/><path d="M50 32l-10-8 6 12-14-2 10 8 12-4z" fill="#5BA85B"/><circle cx="42" cy="50" r="6" fill="#fff" opacity=".35"/></svg>`},
+ {n:'חמאה',c:'#FFD97A',sv:`<svg viewBox="0 0 100 100"><path d="M24 44l18-12h34l-6 12v26H24z" fill="#FFD166"/><path d="M24 44h46v26H24z" fill="#FFE49B"/></svg>`}];
+const TOP=[
+ {n:'תות',c:'#E8394A',sv:`<svg viewBox="0 0 100 100"><path d="M50 30c18 0 24 14 24 26s-12 22-24 22-24-10-24-22 6-26 24-26z" fill="#E8394A"/><path d="M38 30q12-10 24 0q-12 6-24 0z" fill="#5BA85B"/>${[0,1,2,3].map(i=>`<circle cx="${40+i*7}" cy="${48+(i%2)*12}" r="2.6" fill="#FFE"/>`).join('')}</svg>`},
+ {n:'בננה',c:'#FFD95B',sv:`<svg viewBox="0 0 100 100"><path d="M24 36q6 44 52 40-14-12-16-42-18 8-36 2z" fill="#FFD95B"/><path d="M24 36q4 8 14 10" stroke="#E0B63B" stroke-width="4" fill="none"/></svg>`},
+ {n:'קצפת',c:'#FFFFFF',sv:`<svg viewBox="0 0 100 100"><path d="M50 22c12 0 10 12 16 14 8 3 8 14 0 16 6 6 2 18-8 16-2 8-14 8-16 0-10 2-14-10-8-16-8-2-8-13 0-16 6-2 4-14 16-14z" fill="#fff" stroke="#DCD4CA" stroke-width="3.5"/></svg>`},
+ {n:'סוכריות',c:'#FF8FA3',sv:`<svg viewBox="0 0 100 100">${[['#FF8FA3',32,40],['#6FB3E0',56,34],['#7DC95E',44,58],['#FFC94D',66,56],['#8E6BD6',34,64]].map(s=>`<rect x="${s[1]}" y="${s[2]}" width="16" height="7" rx="3.5" fill="${s[0]}" transform="rotate(${Math.random()*90-45} ${s[1]+8} ${s[2]+4})"/>`).join('')}</svg>`},
+ {n:'דובדבן',c:'#D6283C',sv:`<svg viewBox="0 0 100 100"><circle cx="42" cy="62" r="15" fill="#D6283C"/><circle cx="64" cy="66" r="12" fill="#E8394A"/><path d="M42 48q10-22 26-22" stroke="#5BA85B" stroke-width="4" fill="none"/></svg>`},
+{n:'שוקולד צ׳יפס',c:'#7B4B2E',sv:`<svg viewBox="0 0 100 100">${[[34,44],[52,38],[66,52],[44,62],[62,68],[30,60]].map(p=>`<path d="M${p[0]} ${p[1]}l9 14h-18z" fill="#7B4B2E"/>`).join('')}</svg>`},
+ {n:'דבש',c:'#FFC94D',sv:`<svg viewBox="0 0 100 100"><path d="M36 30h28v32a14 14 0 01-28 0z" fill="#FFC94D"/><rect x="42" y="20" width="16" height="12" rx="4" fill="#C98A5E"/><path d="M50 76q-6 10 0 14t0-14z" fill="#E0A93B"/></svg>`},
+ {n:'נר',c:'#FFB3C1',sv:`<svg viewBox="0 0 100 100"><rect x="44" y="40" width="12" height="40" rx="4" fill="#FF8FA3"/><path d="M50 38c6-6 2-12 0-14-2 2-6 8 0 14z" fill="#FFC94D"/></svg>`}];
+function bowlSVG(){
+  const ing=S.bowl.ing;
+  const inner=(S.bowl.mixed&&ing.length)
+    ? `<ellipse cx="80" cy="58" rx="54" ry="12" fill="${avg(ing.map(i=>i.c))}"/>`
+    : ing.map((i,k)=>`<circle cx="${46+(k%4)*23}" cy="${54+(k>3?10:0)}" r="12" fill="${i.c}"/>`).join('');
+  return `<svg viewBox="0 0 160 120">
+   <path d="M14 56h132q-6 56-66 56T14 56z" fill="#EFF4F8"/>
+   <ellipse cx="80" cy="56" rx="66" ry="16" fill="#FFFFFF"/>
+   <ellipse cx="80" cy="56" rx="54" ry="12" fill="#E2EAF0"/>
+   ${inner}
+   <path d="M16 60h128q-6 34-20 48H36Q20 94 16 60z" fill="#DDE6EC" opacity=".5"/>
+   <ellipse cx="80" cy="112" rx="30" ry="6" fill="#CBD6DE" opacity=".5"/>
+  </svg>`;
+}
+function avg(cols){
+  let r=0,g=0,b=0;cols.forEach(c=>{r+=parseInt(c.slice(1,3),16);g+=parseInt(c.slice(3,5),16);b+=parseInt(c.slice(5,7),16);});
+  const n=cols.length,h=v=>Math.round(v/n).toString(16).padStart(2,'0');
+  return '#'+h(r)+h(g)+h(b);
+}
+function cakeSVG(cake,w){
+  const bite=!!cake.bite,W=bite?116:164,X=28,cx=X+W/2,n=5,sw=W/n;
+  let wave='M'+X+' 76';
+  for(let i=0;i<n;i++)wave+=`q${sw/2} 18 ${sw} 0`;
+  wave+=`v18`;
+  for(let i=0;i<n;i++)wave+=`q${-sw/2} 18 ${-sw} 0`;
+  wave+='z';
+  return `<svg viewBox="0 0 220 190" width="${w}" height="${w*0.86}">
+   <ellipse cx="110" cy="174" rx="98" ry="15" fill="#DFE6EC"/>
+   <ellipse cx="110" cy="168" rx="98" ry="14" fill="#FFFFFF"/>
+   <path d="M${X} 78h${W}v60q0 20-${W/2} 20t-${W/2}-20z" fill="${cake.col}"/>
+   ${bite?`<path d="M${X+W-4} 78h4v60q0 13-16 18 12-8 12-20z" fill="${shade(cake.col,-26)}"/>
+     <ellipse cx="${X+W+22}" cy="156" rx="7" ry="4" fill="${shade(cake.col,-18)}"/>
+     <ellipse cx="${X+W+38}" cy="162" rx="5" ry="3" fill="${shade(cake.col,-18)}"/>`:''}
+   <path d="${wave}" fill="#FFF7EC"/>
+   <ellipse cx="${cx}" cy="76" rx="${W/2}" ry="19" fill="${shade(cake.col,24)}"/>
+   <ellipse cx="${cx}" cy="74" rx="${W/2-9}" ry="14" fill="#FFF7EC"/>
+   ${cake.toppings.map(t=>`<g transform="translate(${Math.max(X+4,Math.min(t.x-24,X+W-44))},${Math.max(30,Math.min(t.y-24,118))}) scale(.5)">${t.sv}</g>`).join('')}
+  </svg>`;
+}
+function shade(h,p){let r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);
+  const f=v=>Math.min(255,Math.round(v+p*2.2)).toString(16).padStart(2,'0');return '#'+f(r)+f(g)+f(b);}
+
+function roomKitchen(){
+  setScene('kitchen|'+(S.cakeBaking?1:0)+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#FFF1D6')}"/>
+   ${[0,1,2,3,4,5,6,7,8,9].map(i=>[0,1,2,3].map(j=>`<rect x="${i*128+(j%2)*10}" y="${j*72}" width="118" height="62" rx="10" fill="${shade(WALL('#FFF1D6'),10)}" opacity=".75"/>`).join('')).join('')}
+   <rect y="560" width="1280" height="160" fill="${FLOOR('#D9A77B')}"/>
+   <rect y="552" width="1280" height="12" fill="${shade(FLOOR('#D9A77B'),-18)}"/>
+   ${SHELF(640,196,620)}${SHELF(640,330,620)}
+   <rect x="600" y="440" width="680" height="30" rx="10" fill="#EFE3D2"/>
+   <rect x="600" y="470" width="680" height="96" fill="#C98A5E"/>
+   <rect x="620" y="488" width="300" height="24" rx="8" fill="#B0714A"/>
+   <rect x="150" y="96" width="210" height="150" rx="14" fill="#BFE9FA" stroke="#fff" stroke-width="10"/>
+   <path d="M255 96v150M150 171h210" stroke="#fff" stroke-width="8"/>
+   <circle cx="196" cy="134" r="18" fill="#FFD166"/>
+   ${DEC.curtain(144,84,222,170,'#FF9F5A')}
+   ${DEC.clock(470,140,32,'#7DC95E')}
+   ${DEC.rug(300,664,160,42,'#E8B07A','#F6D7B8')}
+   <!-- תנור -->
+   <rect x="1050" y="470" width="214" height="238" rx="18" fill="#B6BCC4"/>
+   <rect x="1072" y="500" width="170" height="130" rx="14" fill="${S.cakeBaking?'#FFB13B':'#5C6672'}"/>
+   <rect x="1078" y="506" width="158" height="118" rx="10" fill="${S.cakeBaking?'#FFD166':'#39424C'}"/>
+   <rect x="1090" y="648" width="134" height="18" rx="9" fill="#8B939C"/>
+   <circle cx="1090" cy="486" r="10" fill="#E8EDF2"/><circle cx="1140" cy="486" r="10" fill="#E8EDF2"/>
+   <rect x="1086" y="516" width="40" height="80" rx="18" fill="#FFFFFF" opacity=".10"/>
+   <circle cx="1240" cy="486" r="10" fill="#FF8FA3"/>
+   <!-- שולחן -->
+   <rect x="120" y="480" width="430" height="26" rx="10" fill="#EFD9BE"/>
+   <rect x="150" y="506" width="26" height="130" fill="#C98A5E"/>
+   <rect x="494" y="506" width="26" height="130" fill="#C98A5E"/>
+   <rect x="120" y="480" width="430" height="26" rx="10" fill="#E8C9A3"/>
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  ING.forEach((g,i)=>add({x:658+i*77,y:112,w:72,h:72,drag:1,svg:g.sv,ing:g,food:1,
+    tap:()=>{S.bowl.ing.push(g);S.bowl.mixed=false;SFX.put();roomKitchen();}}));
+  TOP.forEach((t,i)=>add({x:658+i*77,y:240,w:72,h:72,drag:1,svg:t.sv,top:t,food:1,
+    tap:()=>{if(!S.cake){S.bowl.ing.push({n:t.n,c:t.c,sv:t.sv});S.bowl.mixed=false;SFX.put();roomKitchen();burst(700,410,'#FFD166');return;}
+      S.cake.toppings.push({sv:t.sv,x:56+Math.random()*110,y:56+Math.random()*54,n:t.n});
+      SFX.put();burst(286,380,'#FFD166');roomKitchen();}}));
+  // קערה
+  const bw=add({x:612,y:356,w:180,h:135,drag:1,svg:bowlSVG(),bowl:1,layer:objs,tap:()=>{
+    if(!S.bowl.ing.length){SFX.no();burst(700,410,'#E2EAF0');return;}
+    if(!S.bowl.mixed){S.bowl.mixed=true;SFX.mix();roomKitchen();burst(700,400,'#FFD166');return;}
+    bake();}});
+  bw.style.top='356px';
+  // כף לערבוב
+  add({x:800,y:366,w:86,h:108,tap:()=>{
+    if(S.bowl.ing.length<2){SFX.no();say(700,250,'צריך עוד משהו בקערה',null,2000);return;}
+    S.bowl.mixed=true;SFX.mix();say(700,240,'מערבבים!',null,1600);roomKitchen();},
+    svg:`<svg viewBox="0 0 90 110"><path d="M45 14v70" stroke="#C98A5E" stroke-width="11" stroke-linecap="round"/>
+     <ellipse cx="45" cy="92" rx="22" ry="14" fill="#E8C9A3"/></svg>`});
+  // יעד תנור
+  target({x:1050,y:470,w:214,h:200,accept:d=>d.bowl,drop:()=>bake()});
+  // יעד קערה
+  target({x:612,y:356,w:180,h:135,accept:d=>!!d.ing,drop:d=>{
+    S.bowl.ing.push(d.ing);S.bowl.mixed=false;SFX.put();roomKitchen();}});
+  // עוגה
+  if(S.cake){
+    add({x:166,y:296,w:240,h:207,drag:1,svg:cakeSVG(S.cake,240),cake:1});
+    target({x:166,y:296,w:240,h:170,accept:d=>!!d.top,drop:(d,cx,cy)=>{
+      S.cake.toppings.push({sv:d.top.sv,x:(cx-166)*(220/240),y:(cy-296)*(220/240),n:d.top.n});
+      SFX.put();burst(cx,cy,'#FFD166');roomKitchen();}});
+  }
+  // את/ה – הלקוח
+  looseDraw();decoDraw();drawChars();
+  gems();
+  const mq=S.pos.kitchen.me,kq=S.pos.kitchen.kid;
+  target({x:mq[0],y:mq[1],w:mq[2],h:mq[2]*1.8,accept:d=>d.cake,drop:()=>serve('me')});
+  target({x:kq[0],y:kq[1],w:kq[2],h:kq[2]*1.8,accept:d=>d.cake,drop:()=>serve('kid')});
+  // פעמון הזמנה
+  add({x:446,y:384,w:78,h:78,tap:order,svg:`<svg viewBox="0 0 100 100">
+    <path d="M50 20c-16 0-24 12-24 28 0 12-6 16-6 22h60c0-6-6-10-6-22 0-16-8-28-24-28z" fill="#FFD166"/>
+    <circle cx="50" cy="16" r="6" fill="#E0A93B"/><path d="M38 76a12 12 0 0024 0z" fill="#E0A93B"/></svg>`});
+  // מחבת על הכיריים
+  add({x:1062,y:372,w:150,h:108,tap:panTap,svg:panSVG()});
+  target({x:1062,y:372,w:150,h:108,accept:d=>!!d.ing||!!d.top||!!d.prod,drop:d=>{
+    const f=d.ing||d.top||d.prod;S.pan={n:f.n,c:f.c||'#FFD166',sv:f.sv,cooked:false};SFX.put();roomKitchen();burst(1130,410,'#FFD166');}});
+  // בלנדר
+  add({x:892,y:338,w:118,h:152,tap:blendTap,svg:blendSVG()});
+  target({x:892,y:338,w:118,h:152,accept:d=>!!d.ing||!!d.top||!!d.prod,drop:d=>{
+    const f=d.ing||d.top||d.prod;if(S.blend.items.length<4)S.blend.items.push({c:f.c||'#FFD166'});
+    S.blend.done=false;SFX.put();roomKitchen();burst(950,400,'#C3A6E8');}});
+  decoDraw();
+  save();
+}
+function bake(){
+  if(!S.bowl.ing.length){SFX.no();burst(700,410,'#E2EAF0');return;}
+  if(!S.bowl.mixed){S.bowl.mixed=true;SFX.mix();roomKitchen();burst(700,400,'#FFD166');return;}
+  const col=avg(S.bowl.ing.map(i=>i.c));
+  S.cakeBaking=true;S.bowl={ing:[],mixed:false};roomKitchen();
+  SFX.mix();
+  setTimeout(()=>{S.cakeBaking=false;S.cake={col:col,toppings:[],bite:false};S.cakeServed=false;
+    SFX.ding();roomKitchen();burst(286,380,'#FFD166');say(250,196,'העוגה מוכנה!',null,2600);},1500);
+}
+function order(){
+  if(S.order){SFX.tap();sayIcons(600,112,S.order.map(o=>o.sv));return;}
+  SFX.bell();const t=[...TOP].sort(()=>Math.random()-.5).slice(0,3);S.order=t;roomKitchen();sayIcons(600,112,t.map(o=>o.sv));
+}
+function serve(who){
+  if(!S.cake)return;SFX.eat();
+  const nm=who==='kid'?(S.kid.name||'היא'):(S.me.name||'אני');
+  if(S.cake.bite){S.cake=null;S.order=null;SFX.yay();roomKitchen();
+    say(330,96,'סיימנו את כל העוגה! נכין עוד אחת?','#FFD166',4500);burst(400,380,'#FF8FA3');return;}
+  S.cake.bite=true;
+  let t;
+  if(S.order&&who==='me'){
+    const names=S.cake.toppings.map(x=>x.n);
+    const miss=S.order.filter(o=>!names.includes(o.n));
+    t=miss.length?'טעים! אבל ביקשתי גם '+miss[0].n:'בדיוק מה שביקשתי! תודה!';
+    if(!miss.length){SFX.yay();burst(500,340,'#FFD166');}
+  }else if(who==='kid')t=rnd(['ממממ!','הכי טעים בעולם','אני רוצה עוד']);
+  else t=rnd(['איזה טעים!','אפשר עוד חתיכה?','מה שמת בפנים?']);
+  roomKitchen();say(330,96,t,'#FFD166',4800);
+}
+
+/* ========== חדר 3: אמבטיה ========== */
+S.bath={water:0,foam:0,duck:false,inTub:null,lid:false};
+const BATHIT=[
+ {n:'סבון',k:'soap',sv:`<svg viewBox="0 0 100 100"><rect x="24" y="42" width="52" height="30" rx="13" fill="#9BE3C8"/><circle cx="34" cy="30" r="10" fill="#fff" opacity=".9"/><circle cx="54" cy="22" r="7" fill="#fff" opacity=".8"/><circle cx="68" cy="30" r="6" fill="#fff" opacity=".7"/></svg>`},
+ {n:'שמפו',k:'soap',sv:`<svg viewBox="0 0 100 100"><rect x="34" y="34" width="32" height="46" rx="10" fill="#C3A6E8"/><rect x="42" y="22" width="16" height="14" rx="5" fill="#8E6BD6"/><rect x="38" y="48" width="24" height="18" rx="4" fill="#fff" opacity=".7"/></svg>`},
+ {n:'ברווז',k:'duck',sv:`<svg viewBox="0 0 100 100"><ellipse cx="48" cy="62" rx="28" ry="20" fill="#FFD166"/><circle cx="66" cy="42" r="15" fill="#FFD166"/><path d="M78 42l14 5-14 6z" fill="#FF9F5A"/><circle cx="70" cy="38" r="3" fill="#3A3340"/></svg>`},
+ {n:'מגבת',k:'towel',sv:`<svg viewBox="0 0 100 100"><path d="M24 26h52v44q0 10-10 10H24z" fill="#8ECAE6"/><path d="M24 42h52M24 56h52" stroke="#6FB3E0" stroke-width="4"/></svg>`},
+ {n:'מברשת שיניים',k:'teeth',sv:`<svg viewBox="0 0 100 100"><rect x="46" y="30" width="10" height="48" rx="5" fill="#FF8FA3"/><rect x="38" y="20" width="26" height="14" rx="6" fill="#fff" stroke="#E0D6CC" stroke-width="3"/>${[0,1,2,3].map(i=>`<rect x="${40+i*6}" y="12" width="4" height="9" rx="2" fill="#9BE3C8"/>`).join('')}</svg>`},
+ {n:'משחת שיניים',k:'teeth',sv:`<svg viewBox="0 0 100 100"><path d="M34 34h32v42a6 6 0 01-6 6H40a6 6 0 01-6-6z" fill="#fff" stroke="#DCD4CA" stroke-width="3"/><rect x="42" y="22" width="16" height="12" rx="4" fill="#6FB3E0"/><rect x="38" y="48" width="24" height="14" rx="4" fill="#9BE3C8"/></svg>`},
+ {n:'מסרק',k:'comb',sv:`<svg viewBox="0 0 100 100"><rect x="24" y="30" width="52" height="16" rx="7" fill="#8E6BD6"/>${[0,1,2,3,4,5].map(i=>`<rect x="${28+i*8}" y="46" width="5" height="26" rx="2.5" fill="#C3A6E8"/>`).join('')}</svg>`},
+ {n:'מייבש שיער',k:'dry',sv:`<svg viewBox="0 0 100 100"><path d="M22 36h38l14-10v40l-14-10H22a10 10 0 010-20z" fill="#FF8FA3"/><path d="M34 56l-6 22h14l4-22z" fill="#E06F85"/></svg>`},
+ {n:'ספוג',k:'soap',sv:`<svg viewBox="0 0 100 100"><rect x="22" y="38" width="56" height="30" rx="10" fill="#FFD166"/>${[[34,48],[50,56],[64,46],[44,62],[70,60]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#E0A93B"/>`).join('')}</svg>`},
+ {n:'בושם',k:'perfume',sv:`<svg viewBox="0 0 100 100"><rect x="36" y="44" width="28" height="34" rx="8" fill="#FFB3C1"/><rect x="44" y="30" width="12" height="16" fill="#E06F85"/><circle cx="68" cy="30" r="9" fill="#C3A6E8"/></svg>`}];
+function tubFront(){
+  const w=S.bath.water,F=S.bath.foam;
+  return `<svg viewBox="0 0 430 230">
+   ${w?`<path d="M18 ${104-w*22}h394v76q0 52-197 52T18 180z" fill="#8ECAE6" opacity=".9"/>`:''}
+   ${w?[...Array(13)].map((_,i)=>`<circle cx="${26+i*32}" cy="${104-w*22+((i*7)%3)*9}" r="${8+((i*5)%4)*4}" fill="#BFE4F5" opacity=".75"/>`).join(''):''}
+   ${F?[...Array(14)].map((_,i)=>`<circle cx="${24+i*30}" cy="${100-w*22+((i*5)%4)*13}" r="${12+((i*3)%4)*7}" fill="#fff" opacity=".95"/>`).join(''):''}
+   ${F?[...Array(6)].map((_,i)=>`<circle cx="${90+i*52}" cy="${72-w*22-((i*3)%3)*16}" r="${6+((i*7)%3)*4}" fill="#fff" opacity=".8"/>`).join(''):''}
+   ${S.bath.duck?`<g transform="translate(286,${72-w*22}) scale(.9)"><ellipse cx="40" cy="40" rx="26" ry="18" fill="#FFD166"/><circle cx="56" cy="22" r="14" fill="#FFD166"/><path d="M68 22l13 5-13 6z" fill="#FF9F5A"/><circle cx="60" cy="18" r="3" fill="#3A3340"/></g>`:''}
+   <path d="M6 104h418v70q0 50-209 50T6 174z" fill="#F4FAFD"/>
+   <path d="M6 104h418v20H6z" fill="#E2EFF6"/>
+   <path d="M60 196h310v16q0 10-10 10H70q-10 0-10-10z" fill="#E2EFF6"/>
+   <ellipse cx="215" cy="226" rx="150" ry="8" fill="#0001"/>
+  </svg>`;
+}
+function roomBath(){
+  setScene('bath|'+S.bath.lid+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#DCEFF8')}"/>
+   ${[0,1,2,3,4,5,6,7,8,9].map(i=>[0,1,2,3,4].map(j=>`<rect x="${132+i*116+(j%2)*8}" y="${j*72}" width="104" height="62" rx="8" fill="${shade(WALL('#DCEFF8'),10)}"/>`).join('')).join('')}
+   <rect y="560" width="1280" height="160" fill="${FLOOR('#CFE0E8')}"/><rect y="552" width="1280" height="10" fill="${shade(FLOOR('#CFE0E8'),-18)}"/>
+   ${SHELF(700,196,560)}${SHELF(700,320,560)}
+   <path d="M330 300h16v60h-16z" fill="#B9C7D2"/><path d="M338 304h46v18" stroke="#B9C7D2" stroke-width="16" fill="none" stroke-linecap="round"/>
+   <rect x="300" y="268" width="80" height="34" rx="12" fill="#CBD9E2"/>
+   <rect x="156" y="386" width="118" height="92" rx="12" fill="#E8F2F8" stroke="#CBD9E2" stroke-width="5"/>
+   <rect x="176" y="404" width="78" height="14" rx="7" fill="#CBD9E2"/>
+   <path d="M150 478h130l-14 70q-4 22-51 22t-51-22z" fill="#F7FBFE" stroke="#CBD9E2" stroke-width="5"/>
+   <ellipse cx="215" cy="${S.bath.lid?'486':'500'}" rx="${S.bath.lid?'66':'52'}" ry="${S.bath.lid?'14':'20'}" fill="${S.bath.lid?'#DDEAF2':'#BFD9E8'}"/>
+   ${S.bath.lid?'':'<ellipse cx="215" cy="502" rx="40" ry="14" fill="#8ECAE6"/>'}
+   <rect x="1046" y="396" width="190" height="24" rx="10" fill="#E2EFF6"/>
+   <rect x="1066" y="420" width="150" height="90" rx="14" fill="#F4FAFD"/><ellipse cx="1141" cy="452" rx="52" ry="20" fill="#DCEAF2"/>
+   <rect x="1086" y="372" width="112" height="16" rx="8" fill="#CBD9E2"/>
+   ${DEC.art(452,80,112,92,2)}
+   ${DEC.plant(620,96,0.9,'#4E9B3A')}
+   <g transform="translate(150,96)"><rect width="16" height="150" rx="8" fill="#CBD9E2"/><rect x="130" width="16" height="150" rx="8" fill="#CBD9E2"/>
+     <rect y="0" width="146" height="14" rx="7" fill="#B9C7D2"/>
+     <path d="M20 18h40v108a8 8 0 01-8 8H28a8 8 0 01-8-8z" fill="#FFB3C1"/>
+     <path d="M86 18h40v92a8 8 0 01-8 8H94a8 8 0 01-8-8z" fill="#9BE3C8"/></g>
+   <ellipse cx="516" cy="664" rx="150" ry="30" fill="#BFE4F5"/><ellipse cx="516" cy="660" rx="120" ry="21" fill="#D9F0FA"/>
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  target({x:300,y:360,w:430,h:250,accept:d=>!!d.char,drop:d=>{S.bath.inTub=d.char;SFX.water();draw();}});
+  BATHIT.slice(0,5).forEach((it,i)=>add({x:712+i*110,y:112,w:84,h:84,drag:1,svg:it.sv,bath:it,tap:()=>bathUse(it)}));
+  BATHIT.slice(5).forEach((it,i)=>add({x:712+i*110,y:236,w:84,h:84,drag:1,svg:it.sv,bath:it,tap:()=>bathUse(it)}));
+  if(S.bath.inTub)LIE={[S.bath.inTub]:{x:392,y:318,w:148}};
+  looseDraw();decoDraw();drawChars();
+  if(S.bath.water)add({x:330,y:250,w:360,h:150,thin:1,svg:`<svg viewBox="0 0 360 150">
+    ${[26,300,334].map((x,i)=>`<path d="M${x} 140q-18-26 0-44t0-42" stroke="#fff" stroke-width="${9-i}" fill="none" opacity=".5" stroke-linecap="round"/>`).join('')}
+   </svg>`});
+  add({x:300,y:400,w:430,h:230,thin:1,svg:tubFront(),tap:()=>{
+    if(S.bath.inTub){S.bath.inTub=null;S.bath.foam=0;SFX.water();draw();burst(500,440,'#8ECAE6');}
+    else{S.bath.water=S.bath.water?0:3;S.bath.foam=0;SFX.water();draw();burst(500,440,'#8ECAE6');}}});
+  target({x:300,y:360,w:430,h:250,accept:d=>!!d.bath,drop:d=>bathUse(d.bath)});
+  add({x:300,y:262,w:90,h:52,tap:()=>{S.bath.water=(S.bath.water+1)%4;SFX.water();draw();},
+    svg:`<svg viewBox="0 0 90 52"><rect width="90" height="52" fill="#fff" opacity=".01"/></svg>`});
+  add({x:150,y:398,w:132,h:200,tap:()=>{S.bath.lid=!S.bath.lid;SFX.water();draw();},
+    svg:`<svg viewBox="0 0 132 200"><rect width="132" height="200" fill="#fff" opacity=".01"/></svg>`});
+  gems();save();
+}
+function bathUse(it){
+  const w=S.bath.inTub;
+  if(it.k==='duck'){S.bath.duck=!S.bath.duck;SFX.pop();draw();return;}
+  if(it.k==='towel'){S.bath.inTub=null;S.bath.foam=0;SFX.put();draw();burst(500,420,'#8ECAE6');return;}
+  if(it.k==='soap'){if(!S.bath.water)S.bath.water=2;S.bath.foam=1;SFX.water();draw();burst(500,380,'#8ECAE6');return;}
+  if(it.k==='teeth'){SFX.pop();if(w)S[w].mood=1;else S[S.sel].mood=1;draw();burst(500,300,'#9BE3C8');return;}
+  if(it.k==='dry'){S.bath.foam=0;if(w)S[w].mood=1;SFX.water();draw();burst(500,360,'#FFD166');return;}
+  if(it.k==='comb'){if(w){S[w].style=((S[w].style<0?0:S[w].style)+1)%8;}SFX.pop();draw();burst(500,320,'#C3A6E8');return;}
+  if(it.k==='perfume'){if(w)S[w].mood=1;SFX.ding();draw();burst(500,330,'#FFB3C1');return;}
+  SFX.pop();burst(500,360,'#8ECAE6');
+}
+
+/* ========== חדר 4: חדר שינה ========== */
+S.bedr={light:true,inBed:null,teddy:false};
+const BEDIT=[
+ {n:'פיג׳מה',k:'pj',sv:`<svg viewBox="0 0 100 100"><path d="M30 24h40l12 10-8 10-4-3v31H30V41l-4 3-8-10z" fill="#C3A6E8"/>${[[36,50],[50,58],[64,48]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#fff"/>`).join('')}</svg>`},
+ {n:'מכנסי שינה',k:'pjp',sv:`<svg viewBox="0 0 100 100"><path d="M28 24h44v14l-6 42H52l-2-28-2 28H34l-6-42z" fill="#8E6BD6"/></svg>`},
+ {n:'דובי',k:'teddy',sv:`<svg viewBox="0 0 100 100"><circle cx="26" cy="28" r="12" fill="#B98A5E"/><circle cx="74" cy="28" r="12" fill="#B98A5E"/><circle cx="50" cy="38" r="26" fill="#C99A6E"/><ellipse cx="50" cy="78" rx="28" ry="20" fill="#C99A6E"/><ellipse cx="50" cy="46" rx="12" ry="9" fill="#EBD5B8"/><circle cx="42" cy="34" r="4" fill="#4A3B33"/><circle cx="58" cy="34" r="4" fill="#4A3B33"/></svg>`},
+ {n:'כרית',k:'pillow',sv:`<svg viewBox="0 0 100 100"><rect x="14" y="34" width="72" height="40" rx="16" fill="#fff" stroke="#E0D6CC" stroke-width="3"/></svg>`},
+ {n:'ספר',k:'book',sv:`<svg viewBox="0 0 100 100"><path d="M18 30h28q6 0 6 6v40q-14-6-34-4z" fill="#E05260"/><path d="M82 30H54q-6 0-6 6v40q14-6 34-4z" fill="#FF8FA3"/><rect x="47" y="30" width="6" height="46" fill="#B8414E"/></svg>`},
+ {n:'חלב חם',k:'milk',sv:`<svg viewBox="0 0 100 100"><path d="M32 40h36l-5 40a6 6 0 01-6 5H43a6 6 0 01-6-5z" fill="#fff" stroke="#DCD4CA" stroke-width="3"/><path d="M36 52h28l-3 26H39z" fill="#F7F1E6"/><path d="M44 30q4-8 0-14M56 30q4-8 0-14" stroke="#CBD9E2" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`},
+ {n:'שעון מעורר',k:'clock',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="56" r="28" fill="#FF8FA3"/><circle cx="50" cy="56" r="21" fill="#FFF3E0"/><path d="M50 40v16l12 8" stroke="#5B4A6F" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="28" cy="30" r="10" fill="#E06F85"/><circle cx="72" cy="30" r="10" fill="#E06F85"/></svg>`},
+ {n:'נעלי בית',k:'slip',sv:`<svg viewBox="0 0 100 100"><ellipse cx="30" cy="62" rx="20" ry="13" fill="#FFC94D"/><ellipse cx="70" cy="62" rx="20" ry="13" fill="#FFC94D"/><path d="M14 58q16-8 32 0M54 58q16-8 32 0" stroke="#E0A93B" stroke-width="6" fill="none"/></svg>`},
+ {n:'מנורת כוכבים',k:'star',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="48" r="24" fill="#FFF3C4"/><path d="M50 24l6 14 15 1-11 10 3 15-13-8-13 8 3-15-11-10 15-1z" fill="#FFD166"/><rect x="42" y="72" width="16" height="14" rx="4" fill="#C3A6E8"/></svg>`},
+ {n:'תיבת נגינה',k:'music',sv:`<svg viewBox="0 0 100 100"><rect x="22" y="46" width="56" height="34" rx="8" fill="#E05260"/><path d="M22 46l28-16 28 16z" fill="#FF8FA3"/><path d="M44 70V48l16-4v22" stroke="#fff" stroke-width="4" fill="none"/><circle cx="41" cy="71" r="5" fill="#fff"/><circle cx="57" cy="67" r="5" fill="#fff"/></svg>`}];
+function roomBed(){
+  const dark=!S.bedr.light;
+  setScene('bed|'+dark+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${dark?'#2E2A4A':WALL('#FFF0E0')}"/>
+   ${[0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${136+i*126}" y="0" width="56" height="556" fill="${dark?'#363159':shade(WALL('#FFF0E0'),-8)}"/>`).join('')}
+   <rect y="556" width="1280" height="164" fill="${dark?'#3A3357':FLOOR('#D9A77B')}"/><rect y="548" width="1280" height="10" fill="${dark?'#2E2A4A':'#BF8759'}"/>
+   <rect x="470" y="60" width="210" height="160" rx="14" fill="${dark?'#15123A':'#BFE9FA'}" stroke="#fff" stroke-width="10"/>
+   <path d="M575 60v160M470 140h210" stroke="#fff" stroke-width="8"/>
+   ${dark?[[510,100],[545,170],[625,96],[650,180],[590,130]].map(s=>`<circle cx="${s[0]}" cy="${s[1]}" r="4" fill="#FFF3C4"/>`).join('')+'<circle cx="640" cy="110" r="22" fill="#FFF3C4"/>':'<circle cx="512" cy="104" r="20" fill="#FFD166"/>'}
+   ${DEC.curtain(464,52,222,176,dark?'#6E5C9E':'#FF8FA3')}
+   ${DEC.art(170,96,118,96,dark?2:1)}
+   ${DEC.rug(430,662,180,48,dark?'#4A4270':'#F2C98A',dark?'#5C5388':'#FBE3BE')}
+   ${DEC.plant(1118,420,0.95,dark?'#3E6B38':'#4E9B3A')}
+   <g transform="translate(300,96)">${[0,1,2,3,4].map(i=>`<path d="M${i*44} 0v${18+i%3*10}" stroke="${dark?'#6E5C9E':'#E8C9A3'}" stroke-width="3"/><circle cx="${i*44}" cy="${24+i%3*10}" r="9" fill="${dark?'#FFF3C4':'#FFD166'}" opacity="${dark?1:.9}"/>`).join('')}</g>
+   ${SHELF(700,320,560)}${SHELF(700,196,560)}
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  target({x:150,y:360,w:470,h:200,accept:d=>!!d.char,drop:d=>{S.bedr.inBed=d.char;SFX.put();draw();}});
+  BEDIT.slice(0,5).forEach((it,i)=>add({x:712+i*110,y:112,w:84,h:84,drag:1,svg:it.sv,bed:it,tap:()=>bedUse(it)}));
+  BEDIT.slice(5).forEach((it,i)=>add({x:712+i*110,y:236,w:84,h:84,drag:1,svg:it.sv,bed:it,tap:()=>bedUse(it)}));
+  // מיטה (חלק אחורי)
+  add({x:150,y:360,w:470,h:150,thin:1,svg:`<svg viewBox="0 0 470 150">
+    <rect x="10" y="10" width="54" height="130" rx="14" fill="#9B6B45"/>
+    <rect x="406" y="40" width="54" height="100" rx="14" fill="#9B6B45"/>
+    <rect x="40" y="96" width="390" height="44" rx="10" fill="#C98A5E"/>
+    <rect x="76" y="66" width="120" height="44" rx="14" fill="#fff"/></svg>`});
+  if(S.bedr.inBed)LIE={[S.bedr.inBed]:{x:214,y:334,w:132,rot:-74}};
+  looseDraw();decoDraw();drawChars();
+  add({x:150,y:430,w:470,h:150,thin:1,svg:`<svg viewBox="0 0 470 150">
+    <path d="M40 40h390q14 0 14 14v60q0 14-14 14H40q-14 0-14-14V54q0-14 14-14z" fill="#C3A6E8"/>
+    <path d="M40 40h390q14 0 14 14v12H26V54q0-14 14-14z" fill="#E2D4F5"/>
+    ${S.bedr.teddy?`<g transform="translate(330,34) scale(.72)"><circle cx="26" cy="28" r="12" fill="#B98A5E"/><circle cx="74" cy="28" r="12" fill="#B98A5E"/><circle cx="50" cy="38" r="26" fill="#C99A6E"/><ellipse cx="50" cy="46" rx="12" ry="9" fill="#EBD5B8"/><circle cx="42" cy="34" r="4" fill="#4A3B33"/><circle cx="58" cy="34" r="4" fill="#4A3B33"/></g>`:''}
+    </svg>`,
+    tap:()=>{if(S.bedr.inBed){S.bedr.inBed=null;SFX.pop();draw();}}});
+  target({x:150,y:360,w:470,h:200,accept:d=>!!d.bed,drop:d=>bedUse(d.bed)});
+  // מנורה ליד המיטה
+  add({x:636,y:386,w:96,h:170,tap:()=>{S.bedr.light=!S.bedr.light;SFX.tap();draw();},
+    svg:`<svg viewBox="0 0 96 170"><rect x="40" y="60" width="16" height="70" fill="#B0A090"/>
+     <path d="M12 60q10-46 36-46t36 46z" fill="${dark?'#8E7B6B':'#FFD166'}"/>
+     <ellipse cx="48" cy="60" rx="36" ry="9" fill="${dark?'#A2907F':'#FFE9A8'}"/>
+     <rect x="20" y="130" width="56" height="12" rx="6" fill="#9B6B45"/></svg>`});
+  if(dark){
+    const o=E(`<div style="position:absolute;inset:0;background:#1B1740;opacity:.42;pointer-events:none;z-index:400"></div>`);
+    objs.appendChild(o);
+    if(S.bedr.inBed)add({x:300,y:250,w:120,h:90,svg:`<svg viewBox="0 0 120 90"><text x="20" y="60" font-size="46" font-weight="800" fill="#FFF3C4">z</text><text x="58" y="36" font-size="34" font-weight="800" fill="#FFF3C4">z</text><text x="88" y="20" font-size="24" font-weight="800" fill="#FFF3C4">z</text></svg>`});
+  }
+  gems();save();
+}
+function bedUse(it){
+  if(it.k==='pj'){const L=S[S.sel].look;L.dress=null;L.shirt='#C3A6E8';SFX.put();draw();return;}
+  if(it.k==='pjp'){const L=S[S.sel].look;L.dress=null;L.pants='#8E6BD6';SFX.put();draw();return;}
+  if(it.k==='teddy'){S.bedr.teddy=!S.bedr.teddy;SFX.pop();draw();return;}
+  if(it.k==='music'){S.party=!S.party;SFX.yay();draw();if(S.party)burst(400,420,'#FF8FA3');return;}
+  if(it.k==='star'){S.bedr.light=!S.bedr.light;SFX.ding();draw();return;}
+  if(it.k==='clock'){SFX.bell();S.bedr.light=true;S.bedr.inBed=null;draw();return;}
+  if(it.k==='milk'||it.k==='book'){const w=S.bedr.inBed||S.sel;S[w].mood=1;SFX.pop();draw();burst(400,400,'#FFD166');return;}
+  if(it.k==='slip'){const L=S[S.sel].look;L.shoes=L.shoes==='#FFC94D'?'#E05260':'#FFC94D';SFX.put();draw();burst(400,470,'#FFC94D');return;}
+  if(it.k==='pillow'){const w=S.bedr.inBed||S.sel;S[w].mood=S[w].mood===1?0:1;SFX.pop();draw();burst(400,420,'#FFFFFF');return;}
+  SFX.pop();burst(400,430,'#C3A6E8');
+}
+
+/* ========== חדר 5: מרפאה ========== */
+S.clin={patient:null,temp:0,xray:false,band:[]};
+const MEDIT=[
+ {n:'מדחום',k:'temp',sv:`<svg viewBox="0 0 100 100"><rect x="44" y="18" width="12" height="54" rx="6" fill="#fff" stroke="#DCD4CA" stroke-width="3"/><circle cx="50" cy="78" r="12" fill="#E05260"/><rect x="47" y="44" width="6" height="30" fill="#E05260"/></svg>`},
+ {n:'סטטוסקופ',k:'steth',sv:`<svg viewBox="0 0 100 100"><path d="M28 20v24a22 22 0 0044 0V20" stroke="#5B4A6F" stroke-width="6" fill="none"/><circle cx="28" cy="18" r="6" fill="#5B4A6F"/><circle cx="72" cy="18" r="6" fill="#5B4A6F"/><path d="M50 66v10" stroke="#5B4A6F" stroke-width="6"/><circle cx="50" cy="82" r="13" fill="#B6BCC4"/><circle cx="50" cy="82" r="8" fill="#E2EFF6"/></svg>`},
+ {n:'פלסטר',k:'band',sv:`<svg viewBox="0 0 100 100"><rect x="18" y="40" width="64" height="24" rx="12" fill="#FFD9A8" transform="rotate(-20 50 52)"/><circle cx="50" cy="52" r="10" fill="#F0BE85"/></svg>`},
+ {n:'זריקה',k:'shot',sv:`<svg viewBox="0 0 100 100"><rect x="30" y="40" width="44" height="18" rx="4" fill="#E8F2F8" stroke="#B9C7D2" stroke-width="3" transform="rotate(-30 50 49)"/><path d="M74 34l14-8" stroke="#B6BCC4" stroke-width="5" stroke-linecap="round"/><rect x="34" y="46" width="22" height="14" fill="#9BE3C8" transform="rotate(-30 45 53)"/></svg>`},
+ {n:'תרופה',k:'med',sv:`<svg viewBox="0 0 100 100"><rect x="32" y="36" width="36" height="46" rx="8" fill="#FF8FA3"/><rect x="40" y="24" width="20" height="14" rx="4" fill="#E06F85"/><path d="M50 50v18M41 59h18" stroke="#fff" stroke-width="6"/></svg>`},
+ {n:'קרח',k:'ice',sv:`<svg viewBox="0 0 100 100"><path d="M26 44h48v22a24 24 0 01-48 0z" fill="#BFE9FA"/><rect x="22" y="32" width="56" height="14" rx="7" fill="#8ECAE6"/><circle cx="42" cy="58" r="6" fill="#fff" opacity=".8"/></svg>`},
+ {n:'גבס',k:'cast',sv:`<svg viewBox="0 0 100 100"><path d="M34 26h32v48q0 14-16 14t-16-14z" fill="#F4FAFD" stroke="#D8E3EA" stroke-width="4"/><path d="M34 44h32M34 58h32" stroke="#D8E3EA" stroke-width="4"/></svg>`},
+ {n:'כדורים',k:'med',sv:`<svg viewBox="0 0 100 100"><rect x="22" y="34" width="56" height="34" rx="8" fill="#E8F2F8" stroke="#C9D6E0" stroke-width="3"/>${[[36,46,'#FF8FA3'],[54,46,'#9BE3C8'],[45,60,'#FFD166'],[64,60,'#C3A6E8']].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="${p[2]}"/>`).join('')}</svg>`},
+ {n:'מסכה',k:'mask',sv:`<svg viewBox="0 0 100 100"><path d="M26 38h48v22q0 14-24 18t-24-18z" fill="#9BE3C8"/><path d="M26 42h-10M74 42h10" stroke="#7DC95E" stroke-width="5" stroke-linecap="round"/></svg>`},
+ {n:'שרשרת רופא',k:'tag',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="24" fill="#FFD166"/><path d="M44 36h12v10h10v12H56v10H44V58H34V46h10z" fill="#fff"/></svg>`}];
+function roomClinic(){
+  setScene('clinic|'+S.clin.xray+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#EAF7F2')}"/>
+   <rect y="300" width="1280" height="14" fill="#9BE3C8"/>
+   <rect y="560" width="1280" height="160" fill="${FLOOR('#DDE8E4')}"/><rect y="552" width="1280" height="10" fill="${shade(FLOOR('#DDE8E4'),-18)}"/>
+   ${[0,1,2,3,4,5,6,7,8,9].map(i=>`<rect x="${132+i*116}" y="562" width="108" height="150" rx="6" fill="${shade(FLOOR('#DDE8E4'),-6)}"/>`).join('')}
+   ${SHELF(700,196,560)}${SHELF(700,320,560)}
+   <rect x="148" y="86" width="212" height="192" rx="14" fill="#B6C6D2"/>
+   <rect x="160" y="98" width="188" height="168" rx="8" fill="${S.clin.xray?'#16222E':'#EDF4F9'}"/>
+   ${S.clin.xray?'':`<g fill="#DCE8F0"><circle cx="254" cy="146" r="24"/><rect x="246" y="172" width="16" height="48" rx="7"/>
+     <rect x="226" y="182" width="56" height="10" rx="5"/><rect x="228" y="200" width="52" height="9" rx="4"/>
+     <rect x="232" y="222" width="12" height="40" rx="6" transform="rotate(-12 238 242)"/><rect x="264" y="222" width="12" height="40" rx="6" transform="rotate(12 270 242)"/></g>`}
+   ${S.clin.xray?`<g stroke="#CFE9FF" stroke-width="7" fill="none" stroke-linecap="round">
+     <circle cx="254" cy="146" r="26" fill="#CFE9FF" stroke="none"/><path d="M254 174v52M230 190h48M232 206h44M254 226l-16 30M254 226l16 30"/></g>`:''}
+   <rect x="214" y="80" width="18" height="26" rx="5" fill="#8FA2B0"/><rect x="276" y="80" width="18" height="26" rx="5" fill="#8FA2B0"/>
+   ${DEC.art(452,96,112,92,0)}
+   ${DEC.plant(1112,416,0.95,'#4E9B3A')}
+   <g transform="translate(690,392)"><rect width="150" height="168" rx="10" fill="#F4FAFD" stroke="#CFDDE6" stroke-width="5"/>
+     <rect x="14" y="16" width="122" height="46" rx="6" fill="#DFEFF7"/><rect x="14" y="74" width="122" height="46" rx="6" fill="#DFEFF7"/>
+     <circle cx="75" cy="140" r="7" fill="#9BE3C8"/></g>
+   ${DEC.rug(430,666,170,42,'#9BE3C8','#D6F2E6')}
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  target({x:170,y:330,w:460,h:190,accept:d=>!!d.char,drop:d=>{S.clin.patient=d.char;SFX.put();draw();}});
+  MEDIT.slice(0,5).forEach((it,i)=>add({x:712+i*110,y:112,w:84,h:84,drag:1,svg:it.sv,med:it,tap:()=>medUse(it)}));
+  MEDIT.slice(5).forEach((it,i)=>add({x:712+i*110,y:236,w:84,h:84,drag:1,svg:it.sv,med:it,tap:()=>medUse(it)}));
+  add({x:170,y:400,w:460,h:120,thin:1,svg:`<svg viewBox="0 0 460 120">
+    <rect x="12" y="4" width="436" height="40" rx="12" fill="#F4FAFD"/>
+    <rect x="12" y="30" width="436" height="18" rx="8" fill="#9BE3C8"/>
+    <rect x="34" y="48" width="22" height="66" fill="#B6BCC4"/><rect x="404" y="48" width="22" height="66" fill="#B6BCC4"/>
+    <rect x="26" y="0" width="104" height="20" rx="10" fill="#fff"/></svg>`});
+  if(S.clin.patient==='pet'){
+    add({x:300,y:270,w:220,h:212,svg:petSVG(220),tap:()=>{S.clin.patient=null;SFX.woof();draw();}});
+  }else if(S.clin.patient){LIE={[S.clin.patient]:{x:230,y:300,w:132,rot:-74}};}
+  looseDraw();decoDraw();drawChars();
+  if(S.clin.patient&&S.clin.band.length)
+    S.clin.band.forEach(b=>add({x:b.x,y:b.y,w:52,h:52,svg:MEDIT[2].sv,
+      tap:()=>{S.clin.band=S.clin.band.filter(z=>z!==b);SFX.pop();draw();}}));
+  target({x:170,y:330,w:460,h:190,accept:d=>!!d.med,drop:(d,cx,cy)=>medUse(d.med,cx,cy)});
+  add({x:156,y:96,w:196,h:172,tap:()=>{S.clin.xray=!S.clin.xray;SFX.ding();draw();},
+    svg:`<svg viewBox="0 0 196 172"><rect width="196" height="172" fill="#fff" opacity=".01"/></svg>`});
+  if(S.clin.temp)add({x:360,y:190,w:150,h:120,svg:`<svg viewBox="0 0 150 120">
+    <ellipse cx="86" cy="52" rx="58" ry="42" fill="#fff" stroke="#FF9FA8" stroke-width="5"/>
+    <circle cx="26" cy="104" r="8" fill="#fff"/><circle cx="42" cy="88" r="12" fill="#fff"/>
+    <text x="86" y="64" font-size="30" font-weight="800" fill="${S.clin.temp>38?'#E05260':'#5BA85B'}" text-anchor="middle" font-family="inherit">${S.clin.temp.toFixed(1)}°</text></svg>`});
+  gems();save();
+}
+function medUse(it,cx,cy){
+  if(!S.clin.patient){S.clin.patient=S.sel;SFX.put();draw();burst(400,420,'#FF9FA8');}
+  const w=S.clin.patient;
+  if(w==='pet'&&(it.k==='mask'||it.k==='tag')){SFX.woof();burst(420,400,'#9BE3C8');return;}
+  if(it.k==='temp'){S.clin.temp=36+Math.random()*3.6;if(S.clin.temp>38&&w!=='pet')S[w].mood=3;SFX.ding();draw();return;}
+  if(it.k==='steth'){SFX.eat();burst(380,420,'#FF8FA3');return;}
+  if(it.k==='band'){if(S.clin.band.length<6)S.clin.band.push({x:(cx||300)-26,y:(cy||400)-26});SFX.put();draw();return;}
+  if(it.k==='shot'){if(w!=='pet')S[w].mood=3;SFX.no();draw();burst(400,380,'#9BE3C8');
+    setTimeout(()=>{if(w!=='pet')S[w].mood=1;draw();burst(380,400,'#FF8FA3');},900);return;}
+  if(it.k==='med'||it.k==='ice'){S.clin.temp=0;if(w!=='pet')S[w].mood=1;SFX.yay();draw();burst(380,400,'#9BE3C8');return;}
+  if(it.k==='cast'){SFX.put();if(S.clin.band.length<6)S.clin.band.push({x:260,y:430});draw();burst(300,430,'#F4FAFD');return;}
+  if(it.k==='mask'){S[w].look.mask=S[w].look.mask?null:'#9BE3C8';SFX.put();draw();burst(400,380,'#9BE3C8');return;}
+  if(it.k==='tag'){S[w].look.neck=S[w].look.neck?null:'#FFD166';SFX.ding();draw();burst(400,380,'#FFD166');return;}
+  SFX.pop();burst(400,400,'#FFD166');
+}
+
+/* ========== חדר 8: המספרה ========== */
+S.salon={inChair:null};
+const DYES=['#E05260','#6FB3E0','#7DC95E','#8E6BD6','#FF8FA3','#FFD166','#3B2A20','rainbow'];
+function dyeSV(c){
+  const f=c==='rainbow'?'url(#rbb)':c;
+  return `<svg viewBox="0 0 100 100"><defs><linearGradient id="rbb" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#E05260"/><stop offset=".25" stop-color="#FFD166"/><stop offset=".5" stop-color="#7DC95E"/>
+   <stop offset=".75" stop-color="#6FB3E0"/><stop offset="1" stop-color="#C3A6E8"/></linearGradient></defs>
+   <path d="M36 36h28v44a10 10 0 01-10 10h-8a10 10 0 01-10-10z" fill="${f}"/>
+   <rect x="43" y="20" width="14" height="18" rx="4" fill="#CBD9E2"/>
+   <path d="M40 48h20v22H40z" fill="#fff" opacity=".45"/></svg>`;
+}
+const SALONIT=[
+ {k:'cut',sv:`<svg viewBox="0 0 100 100"><path d="M30 20l40 54M70 20L30 74" stroke="#B6BCC4" stroke-width="7" stroke-linecap="round"/><circle cx="30" cy="80" r="11" fill="none" stroke="#E05260" stroke-width="7"/><circle cx="70" cy="80" r="11" fill="none" stroke="#E05260" stroke-width="7"/></svg>`},
+ {k:'clip',sv:`<svg viewBox="0 0 100 100"><rect x="30" y="34" width="40" height="44" rx="8" fill="#5B4A6F"/><rect x="26" y="22" width="48" height="14" rx="5" fill="#B6BCC4"/>${[0,1,2,3,4].map(i=>`<rect x="${29+i*9}" y="14" width="5" height="10" fill="#8FA2B0"/>`).join('')}</svg>`},
+ {k:'curl',sv:`<svg viewBox="0 0 100 100"><path d="M38 78V30a14 14 0 0128 0v10" stroke="#FF8FA3" stroke-width="10" fill="none" stroke-linecap="round"/><rect x="30" y="74" width="40" height="14" rx="7" fill="#C3A6E8"/></svg>`},
+ {k:'dry',sv:`<svg viewBox="0 0 100 100"><path d="M22 34h38l16-11v44l-16-11H22a11 11 0 010-22z" fill="#8ECAE6"/><path d="M34 56l-6 24h14l4-24z" fill="#6FB3E0"/></svg>`},
+ {k:'wash',sv:`<svg viewBox="0 0 100 100"><rect x="34" y="36" width="32" height="46" rx="10" fill="#9BE3C8"/><rect x="42" y="22" width="16" height="16" rx="5" fill="#5BA85B"/><circle cx="30" cy="26" r="8" fill="#fff" opacity=".9"/><circle cx="50" cy="14" r="6" fill="#fff" opacity=".8"/><circle cx="68" cy="24" r="7" fill="#fff" opacity=".8"/></svg>`},
+ {k:'beard',sv:`<svg viewBox="0 0 100 100"><path d="M28 32q0 54 22 54t22-54q-6 30-22 30T28 32z" fill="#7B4A2A"/><path d="M28 32q22 12 44 0" stroke="#5C3C22" stroke-width="5" fill="none"/></svg>`},
+ {k:'spray',sv:`<svg viewBox="0 0 100 100"><rect x="38" y="36" width="26" height="46" rx="8" fill="#FFC94D"/><rect x="44" y="24" width="14" height="14" rx="4" fill="#E0A93B"/><path d="M66 30l12-6M68 38l14 0M66 46l12 6" stroke="#8ECAE6" stroke-width="4" stroke-linecap="round"/></svg>`},
+ {k:'mirror',sv:`<svg viewBox="0 0 100 100"><ellipse cx="50" cy="40" rx="26" ry="30" fill="#CFE6F2" stroke="#C98A5E" stroke-width="6"/><rect x="44" y="68" width="12" height="22" rx="5" fill="#C98A5E"/></svg>`}];
+function roomSalon(){
+  setScene('salon|'+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#FFE8F0')}"/>
+   ${[0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${128+i*128}" y="0" width="60" height="556" fill="${shade(WALL('#FFE8F0'),-8)}"/>`).join('')}
+   <rect y="556" width="1280" height="164" fill="${FLOOR('#E3CFD9')}"/><rect y="548" width="1280" height="10" fill="${shade(FLOOR('#E3CFD9'),-18)}"/>
+   <ellipse cx="420" cy="300" rx="176" ry="200" fill="#F7D3E0"/>
+   <ellipse cx="420" cy="300" rx="158" ry="182" fill="#FFF7FB"/>
+   ${[0,1,2,3,4,5,6,7,8,9,10,11].map(i=>`<circle cx="${420+Math.cos(i*0.52)*176}" cy="${300+Math.sin(i*0.52)*200}" r="9" fill="#FFD166"/>`).join('')}
+   <rect x="186" y="470" width="470" height="20" rx="10" fill="#E8C9D6"/>
+   ${DEC.art(136,86,104,90,1)}
+   ${DEC.plant(1118,420,0.95,'#4E9B3A')}
+   ${DEC.rug(420,664,180,46,'#F2B8C6','#FBDCE4')}
+   ${SHELF(690,190,580)}${SHELF(690,314,580)}
+   <g transform="translate(176,560)"><rect width="150" height="96" rx="16" fill="#F4FAFD"/><ellipse cx="75" cy="30" rx="56" ry="22" fill="#CFE3EE"/>
+     <rect x="64" y="-30" width="14" height="34" rx="6" fill="#B9C7D2"/><path d="M71 -26h30v14" stroke="#B9C7D2" stroke-width="13" fill="none" stroke-linecap="round"/></g>
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  target({x:300,y:330,w:250,h:250,accept:d=>!!d.char,drop:d=>{S.salon.inChair=d.char;SFX.put();draw();}});
+  SALONIT.forEach((it,i)=>add({x:700+i*72,y:120,w:66,h:66,drag:1,svg:it.sv,salon:it,tap:()=>salonUse(it)}));
+  DYES.forEach((c,i)=>add({x:700+i*72,y:244,w:66,h:66,drag:1,svg:dyeSV(c),salon:{k:'dye',c:c},tap:()=>salonUse({k:'dye',c:c})}));
+  // כיסא (חלק אחורי)
+  add({x:300,y:382,w:250,h:220,thin:1,svg:`<svg viewBox="0 0 250 220">
+    <rect x="96" y="90" width="58" height="92" fill="#B6BCC4"/><ellipse cx="125" cy="196" rx="76" ry="20" fill="#9BA3AC"/>
+    <rect x="30" y="0" width="190" height="104" rx="26" fill="#E05260"/>
+    <rect x="44" y="12" width="162" height="80" rx="20" fill="#F2727E"/></svg>`});
+  if(S.salon.inChair)LIE={[S.salon.inChair]:{x:356,y:286,w:148}};
+  looseDraw();decoDraw();drawChars();
+  add({x:300,y:470,w:250,h:150,thin:1,svg:`<svg viewBox="0 0 250 150">
+    <rect x="22" y="0" width="206" height="54" rx="20" fill="#E05260"/>
+    <rect x="36" y="10" width="178" height="36" rx="14" fill="#F2727E"/>
+    <rect x="10" y="48" width="230" height="20" rx="10" fill="#C94050"/></svg>`,
+    tap:()=>{if(S.salon.inChair){S.salon.inChair=null;SFX.pop();draw();}}});
+  target({x:300,y:300,w:250,h:280,accept:d=>!!d.salon,drop:d=>salonUse(d.salon)});
+  selector(640,468);
+  gems();save();
+}
+function salonUse(it){
+  if(!S.salon.inChair){S.salon.inChair=S.sel;SFX.put();draw();burst(430,420,'#FF8FA3');}
+  const w=S.salon.inChair,c=S[w];
+  if(it.k==='cut'){c.style=((c.style<0?0:c.style)+1)%8;SFX.tap();draw();burst(430,330,'#FFD166');return;}
+  if(it.k==='dry'){c.style=(c.style<=0?7:c.style-1);SFX.water();draw();burst(430,330,'#8ECAE6');return;}
+  if(it.k==='clip'){c.style=-1;SFX.mix();draw();burst(430,330,'#B6BCC4');return;}
+  if(it.k==='curl'){c.style=c.style===2?3:2;SFX.ding();draw();burst(430,330,'#C3A6E8');return;}
+  if(it.k==='dye'){c.hair=it.c;if(c.beard)c.beard=it.c;SFX.put();draw();burst(430,320,it.c==='rainbow'?'#7DC95E':it.c);return;}
+  if(it.k==='beard'){c.beard=c.beard?null:(c.hair==='rainbow'?'#7B4A2A':c.hair);SFX.pop();draw();burst(430,360,'#C98A5E');return;}
+  if(it.k==='wash'){c.hair=c.hair0||'#3B2A20';c.style=(c.style0===undefined?(w==='kid'?1:0):c.style0);c.beard=null;
+    SFX.water();draw();burst(430,330,'#9BE3C8');return;}
+  if(it.k==='spray'){c.hair=rnd(DYES);c.style=Math.floor(Math.random()*8);SFX.yay();draw();burst(430,320,'#FFD166');return;}
+  if(it.k==='mirror'){c.mood=1;SFX.yay();draw();burst(430,330,'#FF8FA3');return;}
+  SFX.pop();
+}
+
+/* ===== סודות מוחבאים בכל חדר ===== */
+S.found=S.found||{};
+['bath','bed','clinic','salon'].forEach(k=>{S.deco[k]=S.deco[k]||[];});
+const PRIZE={
+ gem:{w:70,sv:`<svg viewBox="0 0 80 80"><path d="M40 8l26 18-10 42H24L14 26z" fill="#6FD6E8"/><path d="M40 8l26 18H14z" fill="#A8ECF7"/><path d="M14 26l10 42 16-42zM66 26L56 68 40 26z" fill="#49B8CC" opacity=".6"/></svg>`},
+ mouse:{w:88,sv:`<svg viewBox="0 0 90 70"><circle cx="24" cy="20" r="13" fill="#B6BCC4"/><circle cx="40" cy="16" r="11" fill="#B6BCC4"/><ellipse cx="44" cy="46" rx="30" ry="20" fill="#C9D0D8"/><circle cx="22" cy="42" r="4" fill="#3A3340"/><path d="M12 44l-8-4M12 50l-8 2" stroke="#3A3340" stroke-width="2.5"/><path d="M74 48q18 8 10 18" stroke="#C9D0D8" stroke-width="6" fill="none"/><circle cx="14" cy="46" r="4" fill="#FF8FA3"/></svg>`},
+ fish:{w:84,sv:`<svg viewBox="0 0 90 60"><path d="M12 30q22-22 50-4-28 22-50 4z" fill="#FF9F5A"/><path d="M62 26l18-12v32z" fill="#E0845B"/><circle cx="28" cy="26" r="4" fill="#3A3340"/></svg>`},
+ ghost:{w:80,sv:`<svg viewBox="0 0 80 90"><path d="M40 6c18 0 26 14 26 30v46l-10-8-8 8-8-8-8 8-10-8V36C22 20 22 6 40 6z" fill="#F2F6FA" opacity=".95"/><circle cx="30" cy="36" r="6" fill="#5B4A6F"/><circle cx="50" cy="36" r="6" fill="#5B4A6F"/><ellipse cx="40" cy="52" rx="8" ry="6" fill="#5B4A6F"/></svg>`},
+ monster:{w:92,sv:`<svg viewBox="0 0 90 80"><path d="M12 44a33 28 0 0166 0v30H12z" fill="#8E6BD6"/><circle cx="30" cy="40" r="12" fill="#fff"/><circle cx="58" cy="40" r="12" fill="#fff"/><circle cx="32" cy="42" r="6" fill="#3A3340"/><circle cx="60" cy="42" r="6" fill="#3A3340"/><path d="M28 62h34l-6 8-6-6-6 6-6-6z" fill="#fff"/><path d="M16 18l8 14M74 18l-8 14" stroke="#8E6BD6" stroke-width="6" stroke-linecap="round"/></svg>`},
+ cat:{w:86,sv:`<svg viewBox="0 0 90 80"><ellipse cx="46" cy="58" rx="34" ry="20" fill="#FFC94D"/><circle cx="34" cy="34" r="22" fill="#FFD166"/><path d="M16 18l4 18 14-10zM52 18l-4 18-14-10z" fill="#FFD166"/><circle cx="27" cy="32" r="4" fill="#3A3340"/><circle cx="43" cy="32" r="4" fill="#3A3340"/><path d="M35 40l-4 4 4 3 4-3z" fill="#FF8FA3"/><path d="M76 52q14-6 10-20" stroke="#FFC94D" stroke-width="9" fill="none" stroke-linecap="round"/></svg>`},
+ bird:{w:80,sv:`<svg viewBox="0 0 80 70"><ellipse cx="38" cy="40" rx="26" ry="20" fill="#6FB3E0"/><circle cx="56" cy="26" r="14" fill="#8ECAE6"/><path d="M68 26l12 4-12 5z" fill="#FFC94D"/><circle cx="60" cy="22" r="3.5" fill="#3A3340"/><path d="M26 36q14 10 28 2-10 16-28-2z" fill="#4F97C9"/></svg>`},
+ frog:{w:84,sv:`<svg viewBox="0 0 90 70"><ellipse cx="45" cy="46" rx="34" ry="22" fill="#7DC95E"/><circle cx="28" cy="22" r="13" fill="#7DC95E"/><circle cx="62" cy="22" r="13" fill="#7DC95E"/><circle cx="28" cy="20" r="6" fill="#fff"/><circle cx="62" cy="20" r="6" fill="#fff"/><circle cx="28" cy="21" r="3" fill="#3A3340"/><circle cx="62" cy="21" r="3" fill="#3A3340"/><path d="M30 52q15 10 30 0" stroke="#4E9B3A" stroke-width="4" fill="none"/></svg>`},
+ chest:{w:96,sv:`<svg viewBox="0 0 100 80"><path d="M12 34h76v34q0 6-6 6H18q-6 0-6-6z" fill="#C98A5E"/><path d="M12 34a38 20 0 0176 0z" fill="#D9A05B"/><rect x="42" y="30" width="16" height="22" rx="4" fill="#FFD166"/><circle cx="50" cy="42" r="4" fill="#9B6B45"/><circle cx="26" cy="20" r="6" fill="#FFD166"/><circle cx="72" cy="18" r="5" fill="#6FD6E8"/></svg>`},
+ star:{w:78,sv:`<svg viewBox="0 0 80 80"><path d="M40 6l10 24 26 2-20 17 6 25-22-14-22 14 6-25L4 32l26-2z" fill="#FFD166"/></svg>`},
+ crab:{w:84,sv:`<svg viewBox="0 0 90 70"><ellipse cx="45" cy="42" rx="26" ry="18" fill="#E8394A"/><circle cx="36" cy="34" r="4" fill="#fff"/><circle cx="54" cy="34" r="4" fill="#fff"/><path d="M19 36q-14-4-14-16 10 0 14 8zM71 36q14-4 14-16-10 0-14 8z" fill="#E8394A"/><path d="M26 56l-8 10M64 56l8 10" stroke="#E8394A" stroke-width="5" stroke-linecap="round"/></svg>`},
+ butter:{w:84,sv:`<svg viewBox="0 0 90 70"><path d="M45 34q-26-26-34-6t34 18z" fill="#C3A6E8"/><path d="M45 34q26-26 34-6t-34 18z" fill="#FF8FA3"/><rect x="42" y="22" width="6" height="34" rx="3" fill="#5B4A6F"/><path d="M45 22l-8-10M45 22l8-10" stroke="#5B4A6F" stroke-width="3"/></svg>`},
+ robot:{w:84,sv:`<svg viewBox="0 0 80 90"><rect x="16" y="30" width="48" height="44" rx="10" fill="#B6BCC4"/><rect x="26" y="42" width="28" height="16" rx="5" fill="#8ECAE6"/><circle cx="34" cy="50" r="4" fill="#3A3340"/><circle cx="46" cy="50" r="4" fill="#3A3340"/><rect x="30" y="14" width="20" height="14" rx="5" fill="#9BA3AC"/><path d="M40 14V4" stroke="#9BA3AC" stroke-width="4"/><circle cx="40" cy="3" r="4" fill="#E05260"/><rect x="28" y="74" width="10" height="12" fill="#9BA3AC"/><rect x="44" y="74" width="10" height="12" fill="#9BA3AC"/></svg>`},
+ cupcake:{w:78,sv:`<svg viewBox="0 0 80 80"><path d="M18 40h44l-6 30H24z" fill="#D9A05B"/><path d="M40 10c10 0 8 10 14 12 7 3 7 12 0 14H26c-7-2-7-11 0-14 6-2 4-12 14-12z" fill="#FF8FA3"/><circle cx="40" cy="12" r="5" fill="#E8394A"/></svg>`}};
+const SECRETS={
+ dress:[{x:142,y:186,w:96,h:88,p:'butter'},{x:700,y:664,w:130,h:52,p:'gem'}],
+ kitchen:[{x:1092,y:498,w:140,h:120,p:'mouse'},{x:140,y:620,w:150,h:90,p:'cupcake'}],
+ bath:[{x:1082,y:524,w:130,h:92,p:'fish'},{x:150,y:638,w:130,h:66,p:'crab'}],
+ bed:[{x:162,y:600,w:170,h:70,p:'monster'},{x:634,y:580,w:120,h:80,p:'ghost'}],
+ pet:[{x:1120,y:596,w:140,h:92,p:'chest'},{x:300,y:92,w:112,h:98,p:'bird'}],
+ clinic:[{x:1150,y:566,w:120,h:130,p:'robot'},{x:172,y:296,w:130,h:76,p:'frog'}],
+ shop:[{x:1150,y:566,w:120,h:130,p:'cat'},{x:330,y:612,w:140,h:84,p:'star'}],
+ salon:[{x:1150,y:566,w:120,h:130,p:'butter'},{x:176,y:664,w:140,h:52,p:'gem'}]};
+function secrets(){
+  (SECRETS[S.room]||[]).forEach((s,i)=>{
+    const id=S.room+i;
+    add({x:s.x,y:s.y,w:s.w,h:s.h,thin:1,svg:`<svg viewBox="0 0 ${s.w} ${s.h}"><rect width="${s.w}" height="${s.h}" fill="#fff" opacity="0.01"/></svg>`,
+      tap:()=>{
+        const P=PRIZE[s.p];
+        if(!S.found[id]){S.found[id]=true;SFX.yay();
+          S.deco[S.room].push({n:s.p,sv:P.sv,w:P.w,x:Math.min(s.x+10,1180),y:Math.max(s.y-70,10)});
+        }else{SFX.pop();}
+        burst(s.x+s.w/2,s.y+s.h/2,'#6FD6E8');draw();
+      }});
+  });
+}
+function gems(){
+  const list=SECRETS[S.room]||[];if(!list.length)return;
+  const n=list.filter((s,i)=>S.found[S.room+i]).length;
+  add({x:1150,y:8,w:112,h:52,svg:`<svg viewBox="0 0 112 52">
+    <rect x="2" y="6" width="108" height="40" rx="20" fill="#fff" opacity=".85"/>
+    ${list.map((s,i)=>`<g transform="translate(${22+i*42},14) scale(.3)" opacity="${S.found[S.room+i]?1:.25}">${PRIZE.gem.sv}</g>`).join('')}
+  </svg>`});
+}
+
+/* ========== חדר 3: חיית המחמד ========== */
+const NEEDS={
+ food :{ic:`<svg viewBox="0 0 100 100"><path d="M22 44a12 12 0 1114-14h28a12 12 0 1114 14 12 12 0 11-14 14H36a12 12 0 11-14-14z" fill="#C98A5E"/></svg>`,t:'רעב'},
+ water:{ic:`<svg viewBox="0 0 100 100"><path d="M50 18c14 20 24 30 24 44a24 24 0 11-48 0c0-14 10-24 24-44z" fill="#6FB3E0"/></svg>`,t:'צמא'},
+ play :{ic:`<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="26" fill="#FF8FA3"/><path d="M26 44q24 16 48 0M26 60q24-16 48 0" stroke="#fff" stroke-width="4" fill="none"/></svg>`,t:'משחק'},
+ brush:{ic:`<svg viewBox="0 0 100 100"><rect x="28" y="26" width="44" height="24" rx="10" fill="#C3A6E8"/>${[0,1,2,3,4].map(i=>`<rect x="${32+i*8}" y="50" width="5" height="22" rx="2.5" fill="#8E6BD6"/>`).join('')}</svg>`,t:'סירוק'},
+ sleep:{ic:`<svg viewBox="0 0 100 100"><path d="M64 22a28 28 0 10 12 46A32 32 0 0164 22z" fill="#FFC94D"/></svg>`,t:'שינה'},
+ hug  :{ic:`<svg viewBox="0 0 100 100"><path d="M50 82C24 62 14 50 14 38a16 16 0 0136-10 16 16 0 0136 10c0 12-10 24-36 44z" fill="#FF8FA3"/></svg>`,t:'חיבוק'}
+};
+const PETITEMS=[
+ {n:'עצם',need:'food',sv:`<svg viewBox="0 0 100 100"><path d="M18 50a12 12 0 1114-14h36a12 12 0 1114 14 12 12 0 11-14 14H32a12 12 0 11-14-14z" fill="#F2E3CE" stroke="#D9C4A8" stroke-width="3"/></svg>`},
+ {n:'קערת אוכל',need:'food',sv:`<svg viewBox="0 0 100 100"><ellipse cx="38" cy="44" r="0" rx="11" ry="9" fill="#9B6B45"/><ellipse cx="56" cy="40" rx="12" ry="9" fill="#8A5A3B"/><ellipse cx="48" cy="48" rx="13" ry="10" fill="#9B6B45"/><path d="M16 52h68q-5 30-34 30T16 52z" fill="#E05260"/><ellipse cx="50" cy="52" rx="35" ry="11" fill="#C94050"/><ellipse cx="50" cy="51" rx="26" ry="7" fill="#9B6B45"/></svg>`},
+ {n:'מים',need:'water',sv:`<svg viewBox="0 0 100 100"><path d="M18 52h64q-4 28-32 28T18 52z" fill="#6FB3E0"/><ellipse cx="50" cy="52" rx="34" ry="10" fill="#4F97C9"/><ellipse cx="50" cy="50" rx="25" ry="7" fill="#9FD6F0"/></svg>`},
+ {n:'כדור',need:'play',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="28" fill="#FFC94D"/><path d="M50 24q-14 28 0 56" stroke="#E05260" stroke-width="5" fill="none"/><path d="M50 24q14 28 0 56" stroke="#E05260" stroke-width="5" fill="none"/><path d="M24 44q26 10 52 0M24 62q26 8 52 0" stroke="#E05260" stroke-width="4" fill="none"/><circle cx="40" cy="40" r="6" fill="#fff" opacity=".55"/></svg>`},
+ {n:'מברשת',need:'brush',sv:`<svg viewBox="0 0 100 100"><rect x="26" y="24" width="48" height="26" rx="11" fill="#C3A6E8"/>${[0,1,2,3,4,5].map(i=>`<rect x="${30+i*7.4}" y="50" width="5" height="24" rx="2.5" fill="#8E6BD6"/>`).join('')}</svg>`},
+ {n:'סבון',need:'wash',sv:`<svg viewBox="0 0 100 100"><rect x="26" y="40" width="48" height="30" rx="12" fill="#9BE3C8"/><circle cx="36" cy="30" r="9" fill="#fff" opacity=".9"/><circle cx="54" cy="22" r="7" fill="#fff" opacity=".8"/><circle cx="68" cy="30" r="6" fill="#fff" opacity=".7"/></svg>`},
+ {n:'מגבת',need:'wash',sv:`<svg viewBox="0 0 100 100"><path d="M24 28h52v44q0 10-10 10H24z" fill="#8ECAE6"/><path d="M24 44h52M24 58h52" stroke="#6FB3E0" stroke-width="4"/></svg>`},
+ {n:'שמיכה',need:'sleep',sv:`<svg viewBox="0 0 100 100"><path d="M18 40h64v28q0 12-12 12H30q-12 0-12-12z" fill="#C3A6E8"/><path d="M18 40h64v10H18z" fill="#fff" opacity=".6"/></svg>`},
+ {n:'פלסטר',need:'heal',sv:`<svg viewBox="0 0 100 100"><rect x="22" y="40" width="56" height="22" rx="11" fill="#FFD9A8" transform="rotate(-20 50 51)"/><circle cx="50" cy="51" r="9" fill="#F0BE85"/></svg>`},
+ {n:'פפיון',need:'bow',sv:`<svg viewBox="0 0 100 100"><path d="M50 50q-26-16-26 4t26 4q-26 14-26-4" fill="#FF8FA3"/><path d="M50 50q26-16 26 4t-26 4q26 14 26-4" fill="#FF8FA3"/><circle cx="50" cy="54" r="8" fill="#E06F85"/></svg>`},
+ {n:'כובע',need:'phat',sv:`<svg viewBox="0 0 100 100"><path d="M22 62h56q0-6-10-8 0-22-18-22t-18 22q-10 2-10 8z" fill="#6FB3E0"/></svg>`},
+{n:'רצועה',need:'play',sv:`<svg viewBox="0 0 100 100"><path d="M24 24q40 10 40 50" stroke="#C98A5E" stroke-width="7" fill="none"/><circle cx="64" cy="76" r="14" fill="none" stroke="#9B6B45" stroke-width="7"/><rect x="16" y="16" width="18" height="12" rx="5" fill="#9B6B45"/></svg>`},
+ {n:'עכבר צעצוע',need:'play',sv:`<svg viewBox="0 0 100 100"><ellipse cx="48" cy="58" rx="24" ry="16" fill="#C3A6E8"/><circle cx="28" cy="48" r="9" fill="#C3A6E8"/><circle cx="24" cy="38" r="6" fill="#E2D4F5"/><circle cx="36" cy="36" r="6" fill="#E2D4F5"/><circle cx="24" cy="48" r="3" fill="#3A3340"/><path d="M72 58q16 6 10 18" stroke="#C3A6E8" stroke-width="5" fill="none"/></svg>`},
+ {n:'עצם ענקית',need:'food',sv:`<svg viewBox="0 0 100 100"><path d="M10 50a14 14 0 1116-16h48a14 14 0 1116 16 14 14 0 11-16 16H26a14 14 0 11-16-16z" fill="#FFF3E0" stroke="#D9C4A8" stroke-width="3"/></svg>`},
+ {n:'שמיכונת',need:'sleep',sv:`<svg viewBox="0 0 100 100"><path d="M16 42h68v26q0 14-14 14H30q-14 0-14-14z" fill="#9BE3C8"/><path d="M16 42h68v10H16z" fill="#fff" opacity=".6"/>${[0,1,2,3].map(i=>`<circle cx="${28+i*16}" cy="66" r="4" fill="#5BA85B"/>`).join('')}</svg>`},
+ {n:'פינוק',need:'food',sv:`<svg viewBox="0 0 100 100"><circle cx="50" cy="52" r="22" fill="#9B6B45"/>${[[42,44],[58,46],[50,60]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="#5C3C22"/>`).join('')}</svg>`}];
+
+const PN=()=>S.pet.name||'הכלבלב';
+function petSVG(w){
+  const p=S.pet,happy=p.state==='happy',sleep=p.state==='happy'&&p.need==='sleep';
+  const F=p.fur||'#F7E7D3',Fl=shade(F,10),Fd=shade(F,-14),Fm=shade(F,-7);
+  return `<svg viewBox="0 0 260 250" width="${w}" height="${w*0.96}">
+   <ellipse cx="130" cy="232" rx="92" ry="14" fill="#0001"/>
+   <path d="M212 148q34-30 26 6-6 28-30 14z" fill="${Fd}"/>
+   <ellipse cx="130" cy="168" rx="88" ry="62" fill="${F}"/>
+   ${[46,70,100,160,190,214].map((x,i)=>`<circle cx="${x}" cy="${214-(i%2)*8}" r="22" fill="${F}"/>`).join('')}
+   <ellipse cx="72" cy="224" rx="26" ry="15" fill="${Fm}"/><ellipse cx="188" cy="224" rx="26" ry="15" fill="${Fm}"/>
+   <ellipse cx="130" cy="150" rx="54" ry="40" fill="${Fl}"/>
+   <ellipse cx="66" cy="88" rx="25" ry="44" fill="${Fd}" transform="rotate(-14 66 88)"/>
+   <ellipse cx="194" cy="88" rx="25" ry="44" fill="${Fd}" transform="rotate(14 194 88)"/>
+   <circle cx="130" cy="86" r="58" fill="${F}"/>
+   <ellipse cx="130" cy="112" rx="34" ry="25" fill="${Fl}"/>
+   ${happy?`<path d="M100 82q12-12 24 0M136 82q12-12 24 0" stroke="#4A3B33" stroke-width="6" fill="none" stroke-linecap="round"/>`
+   :`<circle cx="112" cy="80" r="9" fill="#4A3B33"/><circle cx="148" cy="80" r="9" fill="#4A3B33"/>
+     <circle cx="115" cy="76" r="3.2" fill="#fff"/><circle cx="151" cy="76" r="3.2" fill="#fff"/>`}
+   <ellipse cx="130" cy="104" rx="13" ry="10" fill="#4A3B33"/>
+   ${happy&&!sleep?`<path d="M118 118q12 14 24 0z" fill="#4A3B33"/><path d="M124 124q6 18 14 4z" fill="#FF8FA3"/>`
+   :`<path d="M130 114v8M130 122q-10 8-16 0M130 122q10 8 16 0" stroke="#4A3B33" stroke-width="5" fill="none" stroke-linecap="round"/>`}
+   ${p.dirty?[[86,160],[150,186],[182,146],[112,200]].map(d=>`<ellipse cx="${d[0]}" cy="${d[1]}" rx="17" ry="12" fill="#B08A64" opacity=".6"/>`).join(''):''}
+   ${p.hurt?`<rect x="168" y="150" width="44" height="17" rx="8" fill="#FFD9A8" transform="rotate(-20 190 158)"/>`:''}
+   ${p.bow?`<g transform="translate(60,36) scale(.52)"><path d="M50 50q-26-16-26 4t26 4q-26 14-26-4" fill="#FF8FA3"/><path d="M50 50q26-16 26 4t-26 4q26 14 26-4" fill="#FF8FA3"/><circle cx="50" cy="54" r="8" fill="#E06F85"/></g>`:''}
+   ${p.hat?`<path d="M90 34h80q0-8-14-11 0-30-26-30t-26 30q-14 3-14 11z" fill="#6FB3E0"/>`:''}
+   ${sleep?`<text x="196" y="52" font-size="30" fill="#8E6BD6" font-weight="800">z</text>
+            <text x="216" y="30" font-size="22" fill="#8E6BD6" font-weight="800">z</text>`:''}
+  </svg>`;
+}
+function roomPet(){
+  setScene('pet|'+paintKey(),()=>`<svg viewBox="0 0 1280 720" width="1280" height="720">
+   <rect width="1280" height="720" fill="${WALL('#DAF2E6')}"/>
+   ${[0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${i*150+20}" y="0" width="60" height="540" fill="${shade(WALL('#DAF2E6'),-8)}" opacity=".8"/>`).join('')}
+   <rect y="536" width="1280" height="184" fill="${FLOOR('#D9A77B')}"/><rect y="528" width="1280" height="12" fill="${shade(FLOOR('#D9A77B'),-18)}"/>
+   ${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${i*170}" y="544" width="4" height="176" fill="${shade(FLOOR('#D9A77B'),-8)}"/>`).join('')}
+   ${SHELF(694,190,572)}${SHELF(694,306,572)}${SHELF(694,422,572)}
+   <!-- מיטה -->
+   <ellipse cx="208" cy="612" rx="150" ry="58" fill="#C3A6E8"/>
+   <ellipse cx="208" cy="606" rx="118" ry="42" fill="#E2D4F5"/>
+   ${DEC.art(150,80,104,88,2)}
+   ${DEC.plant(1120,430,1,'#4E9B3A')}
+   <g transform="translate(836,448)"><path d="M14 94V40L104 0l90 40v54z" fill="#C98A5E"/>
+     <path d="M104 0l96 44-12 16-84-38-84 38-12-16z" fill="#9B6B45"/>
+     <path d="M62 94V62a42 42 0 0184 0v32z" fill="#7B5436"/>
+     <ellipse cx="104" cy="96" rx="92" ry="8" fill="#0001"/></g>
+   ${[0,1,2,3].map(i=>`<g fill="#C4A98C" opacity=".55" transform="translate(${420+i*96},${640+(i%2)*26})"><ellipse rx="11" ry="9"/><ellipse cx="-13" cy="-13" rx="5" ry="4"/><ellipse cx="0" cy="-17" rx="5" ry="4"/><ellipse cx="13" cy="-13" rx="5" ry="4"/></g>`).join('')}
+   <!-- חלון -->
+   <rect x="486" y="64" width="190" height="146" rx="14" fill="#BFE9FA" stroke="#fff" stroke-width="10"/>
+   <path d="M581 64v146M486 137h190" stroke="#fff" stroke-width="8"/>
+   <circle cx="528" cy="102" r="18" fill="#FFD166"/>
+  </svg>`);
+  objs.innerHTML='';TARGETS=[];LIE=null;secrets();
+  // החיה
+  const px=462,py=306;
+  const pe=add({x:px,y:py,w:280,h:269,svg:petSVG(280),tap:()=>{
+    SFX.woof();burst(px+140,py+60,'#FF8FA3');
+    if(S.pet.need==='hug'&&!S.pet.state){satisfy('hug');}
+    else say(790,452,rnd(['האו!',PN()+' מכשכש בזנב',PN()+' מלקק אותך!']),'#9BE3C8',2200);}});
+  target({x:px,y:py,w:280,h:269,accept:d=>!!d.pet,drop:d=>petDrop(d)});
+  target({x:px,y:py,w:280,h:269,accept:d=>!!d.char,drop:d=>{
+    SFX.woof();burst(px+140,py+70,'#FF8FA3');
+    const nm=d.char==='kid'?(S.kid.name||'אותה'):(S.me.name||'אותך');
+    if(S.pet.need==='hug'&&S.pet.state!=='happy'){satisfy('hug');}
+    else{roomPet();say(790,452,PN()+' מלקק את '+nm+'!','#9BE3C8',2600);}}});
+  // בועת מחשבה
+  const bx=272,by=128;
+  add({x:bx,y:by,w:170,h:150,tap:()=>{
+    if(S.pet.state==='happy'){newWish();return;}
+    if(!S.pet.revealed){S.pet.revealed=true;SFX.ding();roomPet();}
+    else say(bx+30,by+140,'אולי '+NEEDS[S.pet.need].t+'?','#9BE3C8',2600);},
+    svg:`<svg viewBox="0 0 170 150">
+     <circle cx="30" cy="132" r="9" fill="#fff"/><circle cx="48" cy="114" r="13" fill="#fff"/>
+     <ellipse cx="100" cy="62" rx="66" ry="52" fill="#fff"/>
+     <g transform="translate(62,26) scale(.78)">${
+       S.pet.state==='happy'
+        ? `<svg viewBox="0 0 100 100" width="100" height="100"><path d="M50 84C22 62 10 48 10 34a18 18 0 0140-11 18 18 0 0140 11c0 14-12 28-40 50z" fill="#FF8FA3"/></svg>`
+        : (S.pet.revealed?NEEDS[S.pet.need].ic
+          :`<svg viewBox="0 0 100 100" width="100" height="100"><text x="50" y="76" font-size="78" font-weight="800" fill="#8E6BD6" text-anchor="middle">?</text></svg>`)}</g>
+    </svg>`});
+  // חפצים
+  PETITEMS.forEach((it,i)=>add({x:706+(i%6)*94,y:[106,222,338][Math.floor(i/6)],w:80,h:80,drag:1,svg:it.sv,pet:it,tap:()=>petDrop({pet:it})}));
+  // לכלוך – כפתור קטן להתלכלך (כיף!)
+  add({x:338,y:586,w:88,h:88,tap:()=>{S.pet.dirty=true;S.pet.state=null;S.pet.need='brush';S.pet.revealed=false;
+    SFX.woof();roomPet();say(430,452,PN()+' התגלגל בבוץ!',null,2600);},
+    svg:`<svg viewBox="0 0 100 100"><ellipse cx="50" cy="66" rx="34" ry="18" fill="#9B6B45"/>
+     <ellipse cx="34" cy="58" rx="14" ry="9" fill="#B08A64"/><ellipse cx="66" cy="56" rx="12" ry="8" fill="#B08A64"/></svg>`});
+  decoDraw();looseDraw();drawChars();gems();
+  save();
+}
+function petDrop(d){
+  if(!d.pet)return;const k=d.pet.need,p=S.pet;
+  if(k==='bow'){p.bow=1;SFX.yay();burst(600,340,'#FF8FA3');roomPet();return;}
+  if(k==='phat'){p.hat=1;SFX.yay();burst(600,340,'#6FB3E0');roomPet();return;}
+  if(k==='wash'){if(p.dirty){p.dirty=false;SFX.water();}else{SFX.water();}
+    roomPet();burst(600,420,'#8ECAE6');return;}
+  if(k==='heal'){p.hurt=false;S.pet.state='happy';SFX.yay();roomPet();burst(600,400,'#FF8FA3');return;}
+  if(k===p.need&&p.state!=='happy'){satisfy(k);return;}
+  S.pet.mood2=(S.pet.mood2||0)+1;SFX.woof();roomPet();burst(600,360,'#C9D0D8');
+}
+function satisfy(k){
+  S.pet.state='happy';S.pet.revealed=true;if(k==='brush')S.pet.dirty=false;
+  SFX.yay();roomPet();burst(600,350,'#FF8FA3');
+  say(790,452,'כן! בדיוק את זה '+PN()+' רצה','#9BE3C8',3200);
+}
+function newWish(){
+  const ks=Object.keys(NEEDS).filter(k=>k!==S.pet.need);
+  S.pet.need=rnd(ks);S.pet.state=null;S.pet.revealed=false;
+  if(S.pet.need==='brush')S.pet.dirty=true;
+  SFX.ding();roomPet();say(790,452,PN()+' רוצה משהו חדש... מה?','#9BE3C8',2800);
+}
+
+/* ===== תמונות ===== */
+function snap(){
+  SFX.cam();
+  S.photos.unshift({c:JSON.parse(JSON.stringify(S.kid))});
+  if(S.photos.length>4)S.photos.pop();
+  try{localStorage.setItem('ourHousePhotos',JSON.stringify(S.photos))}catch(e){}
+  burst(640,360,'#FFD166');drawPhotos();
+}
+function drawPhotos(){
+  const old=document.getElementById('phw');if(old)old.remove();
+  if(!S.photos.length)return;
+  const w=E(`<div id="phw" style="position:absolute;left:110px;top:8px;display:flex;gap:8px;z-index:700"></div>`);
+  S.photos.forEach((p,i)=>{
+    const c=p.c||p.kid;
+    const f=E(`<div class="item" style="position:relative;width:76px;height:96px;background:#fff;border-radius:12px;
+      box-shadow:0 4px 0 rgba(0,0,0,.12);display:flex;align-items:flex-end;justify-content:center;overflow:hidden">
+      <div style="transform:scale(.95);margin-bottom:-6px">${charSVG(c,66)}</div></div>`);
+    f._d={tap:()=>{const nk=JSON.parse(JSON.stringify(c));
+      if(!nk.look)nk.look=JSON.parse(JSON.stringify(p.look||S.kid.look));
+      S.kid=nk;SFX.yay();draw();}};
+    w.appendChild(f);
+  });
+  stage.appendChild(w);
+}
+
+/* ===== שמירה ===== */
+const FURS=['#F7E7D3','#E8D2B6','#C9A882','#8E7158','#F2F2F0','#3F3A38'];
+function save(){try{localStorage.setItem('ourHouse',JSON.stringify(
+  {kid:S.kid,me:S.me,kid2:S.kid2,sel:S.sel,paint:S.paint,pet:S.pet,deco:S.deco,photos:S.photos,pos:S.pos,loose:S.loose,found:S.found,bedr:S.bedr,bath:S.bath,clin:S.clin,salon:S.salon}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem('ourHouse')||'null');if(!d)return false;
+  Object.assign(S.kid,d.kid||{});Object.assign(S.me,d.me||{});if(d.kid2)Object.assign(S.kid2,d.kid2);if(d.paint)S.paint=d.paint;if(d.look)Object.assign(S.kid.look,d.look);if(d.sel)S.sel=d.sel;
+  Object.assign(S.pet,d.pet||{});S.pet.state=null;S.pet.revealed=false;
+  if(d.deco)Object.keys(S.deco).forEach(k=>{if(d.deco[k])S.deco[k]=d.deco[k]});
+  if(d.pos)Object.keys(S.pos).forEach(k=>{if(d.pos[k])S.pos[k]=d.pos[k]});
+  if(d.loose)Object.keys(S.loose).forEach(k=>{if(d.loose[k])S.loose[k]=d.loose[k]});
+  if(d.found)S.found=d.found;if(d.bedr)Object.assign(S.bedr,d.bedr);
+  if(d.bath)Object.assign(S.bath,d.bath);if(d.clin)Object.assign(S.clin,d.clin);if(d.salon)Object.assign(S.salon,d.salon);
+  S.photos=d.photos||[];
+  ['kid','me','kid2'].forEach(w=>{if(!S[w].look)S[w].look={shirt:w==='kid'?'#FFC94D':'#6FB3E0',pants:w==='kid'?'#5B86C4':'#55617A',shoes:w==='kid'?'#E05260':'#46506B'};});
+  return true;}catch(e){return false;}}
+
+/* ===== ציור חדר ===== */
+function draw(){
+  bub.classList.remove('on');clearTimeout(bt);
+  const R={dress:roomDress,shop:roomShop,kitchen:roomKitchen,pet:roomPet,bath:roomBath,bed:roomBed,clinic:roomClinic,salon:roomSalon};
+  (R[S.room]||roomDress)();
+  chrome();drawPhotos();
+}
+
+/* ===== מסך פתיחה ===== */
+function setupScreen(){
+  const su=$('#setup');
+  const card=(who,lbl)=>`<div class="card" data-who="${who}">
+    <h3>${lbl}</h3><div class="prev" id="pv_${who}"></div>
+    <input class="nm" id="nm_${who}" maxlength="10" placeholder="שם">
+    <div class="sw" id="sk_${who}">${SKINS.map(c=>`<i data-c="${c}" style="background:${c}"></i>`).join('')}</div>
+    <div class="sw" id="hr_${who}">${HAIRS.map(c=>`<i data-c="${c}" style="background:${c}"></i>`).join('')}</div>
+    <div class="sw" id="st_${who}">${[0,1,2,3,4,5,6,7].map(n=>`<i data-s="${n}" style="background:#EFE2D4;position:relative"></i>`).join('')}</div>
+  </div>`;
+  su.innerHTML=`<div class="ttl">הבית שלנו</div><div class="sub">מי גר בבית</div>
+    <div class="cards">${card('kid','היא')}${card('me','אני')}${card('kid2','חבר/ה')}
+     <div class="card"><h3>החיה שלנו</h3><div class="prev" id="pv_pet"></div>
+      <input class="nm" id="nm_pet" maxlength="10" placeholder="שם לחיה">
+      <div class="sw" id="fr_pet">${FURS.map(c=>`<i data-c="${c}" style="background:${c}"></i>`).join('')}</div></div></div>
+    <button class="go">יאללה, נכנסים!</button>`;
+  const upd=()=>{$('#pv_pet').innerHTML=petSVG(120);
+    $('#fr_pet').querySelectorAll('i').forEach(i=>i.classList.toggle('on',i.dataset.c===S.pet.fur));
+    CHARS.forEach(w=>{$('#pv_'+w).innerHTML=charSVG(S[w],96);
+    $('#sk_'+w).querySelectorAll('i').forEach(i=>i.classList.toggle('on',i.dataset.c===S[w].skin));
+    $('#hr_'+w).querySelectorAll('i').forEach(i=>i.classList.toggle('on',i.dataset.c===S[w].hair));
+    $('#st_'+w).querySelectorAll('i').forEach(i=>i.classList.toggle('on',+i.dataset.s===S[w].style));});};
+  CHARS.forEach(w=>{
+    $('#sk_'+w).onclick=e=>{if(e.target.dataset.c){S[w].skin=e.target.dataset.c;SFX.tap();upd();}};
+    $('#hr_'+w).onclick=e=>{if(e.target.dataset.c){S[w].hair=e.target.dataset.c;SFX.tap();upd();}};
+    $('#st_'+w).onclick=e=>{if(e.target.dataset.s!==undefined){S[w].style=+e.target.dataset.s;SFX.tap();upd();}};
+    $('#nm_'+w).oninput=e=>{S[w].name=e.target.value;};
+  });
+  $('#fr_pet').onclick=e=>{if(e.target.dataset.c){S.pet.fur=e.target.dataset.c;SFX.tap();upd();}};
+  $('#nm_pet').oninput=e=>{S.pet.name=e.target.value;};
+  $('#nm_pet').value=S.pet.name;CHARS.forEach(w=>{$('#nm_'+w).value=S[w].name;});
+  CHARS.forEach(w=>$('#st_'+w).querySelectorAll('i').forEach((i,n)=>{
+    i.innerHTML=`<svg viewBox="0 0 200 200" width="22" height="22" style="position:absolute;left:0;top:0">
+      <g transform="translate(0,20)">${hairBack({hair:'#3B2A20',style:n})}</g></svg>`;}));
+  upd();
+  su.querySelector('.go').onclick=()=>{CHARS.forEach(w=>{S[w].hair0=S[w].hair;S[w].style0=S[w].style;});ac();SFX.yay();su.style.display='none';draw();};
+}
+if(load()){$('#setup').style.display='none';draw();}else setupScreen();
+
+</script></body></html>

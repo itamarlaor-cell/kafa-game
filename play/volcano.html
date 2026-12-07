@@ -1,0 +1,2573 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>הר הגעש</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Secular+One&family=Rubik:wght@500;700;900&display=swap">
+<style>
+/* עולם אחד קבוע: לילה וולקני, לבה, ג'ונגל */
+:root{
+  --night:#170d1f; --ink:#fff4e6; --lava:#ff7a1a; --lava2:#ffd23f; --ember:#ff3d2e;
+  --jungle:#2fae5a; --rock:#2a2230; --glass:rgba(24,14,32,.78); --line:rgba(255,220,180,.18);
+  --display:'Secular One','Rubik',system-ui,sans-serif; --body:'Rubik',system-ui,sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--night);color:var(--ink);font-family:var(--body);overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#app{position:fixed;inset:0;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font-family:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:4px solid var(--lava2);outline-offset:3px}
+
+/* ---------- לוחות שחקנים ---------- */
+.panel{position:absolute;display:flex;align-items:center;gap:.6em;padding:.5em .9em;direction:rtl;border-radius:1.2em;
+  background:var(--glass);border:3px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.45);transition:transform .3s,box-shadow .3s,border-color .3s;font-size:16px}
+.panel canvas{width:5em;height:5em;flex:none}
+.panel .pinfo{display:flex;flex-direction:column;gap:.15em;min-width:0}
+.panel .pname{font-family:var(--display);font-size:1.25em;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:7em}
+.panel .pstats{display:flex;gap:.5em;align-items:center;font-weight:900;font-size:1.15em}
+.panel .badge{display:inline-flex;align-items:center;gap:.15em}
+.panel.active{border-color:var(--team);border-width:5px;box-shadow:0 0 0 4px var(--teamA),0 0 34px var(--team);transform:scale(1.06)}
+.panel .turnarrow{position:absolute;top:-1.3em;inset-inline-start:50%;font-size:1.4em;opacity:0;transition:opacity .3s;animation:bob 1s ease-in-out infinite}
+.panel.active .turnarrow{opacity:1}
+@keyframes bob{50%{transform:translateY(-6px)}}
+
+/* ---------- של מי התור ---------- */
+#edge{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 8px var(--team),inset 0 0 90px var(--teamA);transition:box-shadow .5s}
+#banner{position:absolute;left:50%;top:13%;transform:translate(-50%,-50%) scale(.5);opacity:0;pointer-events:none;display:flex;align-items:center;gap:8px;
+  padding:4px 16px 4px 8px;border-radius:999px;background:var(--team);border:3px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.45);direction:rtl}
+#banner canvas{width:44px;height:44px}
+#banner b{font:24px var(--display);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35);white-space:nowrap}
+#banner.show{animation:banner 1.2s cubic-bezier(.3,1.5,.5,1) forwards}
+@keyframes banner{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.05)}75%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.85)}}
+.panel:not(.active){opacity:.5;filter:grayscale(.7);transform:scale(.88)}
+.deckp{position:absolute;width:62%;height:62%;left:19%;top:-48%;animation:bob 1s ease-in-out infinite}
+.deck{border-radius:14%/10%}
+.deck .stack{border-color:#fff}
+/* ---------- אזור פעולה ---------- */
+#zone{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+#zone > *{pointer-events:auto}
+.deck{position:relative;border:none;background:none;padding:0;width:var(--cw);height:var(--ch)}
+.deck .stack{position:absolute;inset:0;border-radius:14%/10%;background:repeating-linear-gradient(45deg,#2b5fd9 0 14px,#2452c4 14px 28px);border:5px solid #fff;
+  box-shadow:0 6px 0 #1a3a8a,0 12px 0 #12296a,0 18px 30px rgba(0,0,0,.5)}
+.deck .stack::after{content:"?";position:absolute;left:18%;right:18%;top:50%;transform:translateY(-50%);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:calc(var(--cw)*.42) var(--display);color:#fff;background:rgba(255,255,255,.14);border:4px solid rgba(255,255,255,.55)}
+.deck.ready .stack{animation:deckpulse 1.4s ease-in-out infinite}
+@keyframes deckpulse{0%,100%{transform:translateY(0) rotate(-2deg);box-shadow:0 6px 0 #1a3a8a,0 12px 0 #12296a,0 0 0 0 rgba(255,210,63,.0)}
+  50%{transform:translateY(-8px) rotate(2deg);box-shadow:0 6px 0 #1a3a8a,0 12px 0 #12296a,0 0 0 14px rgba(255,210,63,.35)}}
+.card{position:absolute;inset:0;perspective:900px}
+.card .inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,1.4,.5,1)}
+.card.flip .inner{transform:rotateY(180deg)}
+.card.flip .front{animation:cardglow 1s ease-out .45s}
+@keyframes cardglow{0%{box-shadow:0 0 0 0 rgba(255,240,180,.9)}100%{box-shadow:0 0 0 30px rgba(255,240,180,0)}}
+.card .face{position:absolute;inset:0;border-radius:14%/10%;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;overflow:hidden}
+.card .back{background:repeating-linear-gradient(45deg,#2b5fd9 0 14px,#2452c4 14px 28px);border:5px solid #fff}
+.card .back::after{content:"?";width:64%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font:calc(var(--cw)*.42) var(--display);color:#fff;background:rgba(255,255,255,.14);border:4px solid rgba(255,255,255,.55)}
+.card .front{transform:rotateY(180deg);border:5px solid #fff3d6;background:radial-gradient(circle at 50% 35%,#fff7e6,#ffd9a8);color:#3a1a0a;
+  box-shadow:inset 0 0 0 6px rgba(255,255,255,.35)}
+.card .front.volcano{background:radial-gradient(circle at 50% 70%,#ff6a00,#7a0d0d 70%);border-color:#ffcc66;color:#fff}
+.card .front.surprise{background:radial-gradient(circle at 50% 40%,#9ff0ff,#2a5cff 75%);border-color:#e6fbff;color:#fff}
+.card .num{font-family:var(--display);font-size:calc(var(--cw)*.62);line-height:1;text-shadow:0 4px 0 rgba(0,0,0,.12)}
+.card .steps{position:absolute;bottom:9%;display:flex;gap:4%;font-size:calc(var(--cw)*.12)}
+.card .big{font-size:calc(var(--cw)*.55);filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.redbtn{width:var(--rb);height:var(--rb);border-radius:50%;border:none;position:relative;
+  background:radial-gradient(circle at 35% 30%,#ff8a7a,#e01a1a 45%,#8a0606 100%);
+  box-shadow:0 10px 0 #5a0303,0 16px 30px rgba(0,0,0,.6),inset 0 -8px 18px rgba(0,0,0,.35);
+  display:grid;place-items:center;font-size:calc(var(--rb)*.42);animation:redpulse .9s ease-in-out infinite}
+.redbtn::before{content:"";position:absolute;inset:-14%;border-radius:50%;border:6px dashed #ffd23f;animation:spin 6s linear infinite;opacity:.8}
+.redbtn:active{transform:translateY(8px);box-shadow:0 2px 0 #5a0303,0 6px 14px rgba(0,0,0,.6)}
+@keyframes redpulse{50%{filter:brightness(1.25);transform:scale(1.05)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+#wheel{width:var(--wh);height:var(--wh)}
+
+/* ---------- כפתורים קטנים ---------- */
+#tools{position:absolute;display:flex;flex-direction:column-reverse;gap:10px;left:max(12px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px))}
+#tools.row{flex-direction:row}
+.tool#tLite.on{background:#1e6a8a;border-color:#9fe8ff}
+#toast{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:rgba(20,12,30,.88);color:#fff;border:3px solid #9fe8ff;border-radius:999px;padding:10px 22px;font:700 20px var(--display, sans-serif);z-index:50;pointer-events:none;white-space:nowrap}
+#toast.show{animation:toastin .35s ease-out}
+@keyframes toastin{from{opacity:0;transform:translate(-50%,-12px)}}
+/* מצב קל: בלי אנימציות ומסננים של הדפדפן */
+body.lite #zone *, body.lite .panel, body.lite .panel *, body.lite .tool{animation:none!important;filter:none!important;box-shadow:none!important}
+body.lite #edge{box-shadow:inset 0 0 0 8px var(--team)}
+.tool{width:56px;height:56px;border-radius:50%;border:3px solid var(--line);background:var(--glass);font-size:26px;display:grid;place-items:center;position:relative;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.tool svg.ring{position:absolute;inset:-6px;width:68px;height:68px;transform:rotate(-90deg);pointer-events:none}
+.tool.confirm{background:#1e7a3a;border-color:#9dffb6;animation:redpulse .8s infinite}
+#rotateHint{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--glass);border-radius:999px;padding:6px 14px;font-size:26px;display:none}
+
+/* ---------- מסכים ---------- */
+.screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  padding-block:max(14px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:radial-gradient(ellipse at 50% 20%,rgba(255,120,40,.18),rgba(14,6,20,.82) 60%);overflow:auto}
+.setup{width:min(1180px,100%);display:grid;grid-template-columns:1fr minmax(220px,.75fr) 1fr;gap:18px;align-items:stretch;margin:auto}
+.title{grid-column:1/-1;text-align:center;font-family:var(--display);font-size:clamp(44px,8vw,96px);line-height:1;margin:0 0 4px;
+  background:linear-gradient(180deg,#fff0a8,#ffb03a 45%,#ff3d2e 80%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 6px 0 #5a1306) drop-shadow(0 0 30px rgba(255,90,20,.55))}
+.pcard{background:var(--glass);border:3px solid var(--line);border-radius:26px;padding:14px;display:flex;flex-direction:column;gap:12px;align-items:center;min-width:0}
+.pcard .preview{width:150px;height:150px}
+.pcard input{width:100%;max-width:240px;box-sizing:border-box;font:700 22px var(--body);text-align:center;padding:10px 12px;border-radius:16px;border:3px solid var(--line);background:rgba(0,0,0,.35);color:var(--ink)}
+.pcard input::placeholder{color:rgba(255,240,220,.4)}
+.grid6{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:300px}
+.typeb{aspect-ratio:1;border-radius:18px;border:3px solid transparent;background:rgba(255,255,255,.07);padding:0;display:grid;place-items:center}
+.typeb canvas{width:86%;height:86%}
+.typeb.sel{border-color:var(--lava2);background:rgba(255,210,63,.18);box-shadow:0 0 18px rgba(255,210,63,.4)}
+.colors{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:100%;max-width:330px}
+.colb{width:100%;aspect-ratio:1;height:auto;max-width:54px;justify-self:center;border-radius:50%;border:4px solid rgba(255,255,255,.25);padding:0;position:relative}
+.colb.sel{border-color:#fff;box-shadow:0 0 0 4px var(--lava2)}
+.colb:disabled{opacity:.22;cursor:not-allowed}
+.colb:disabled::after{content:"✕";position:absolute;inset:0;display:grid;place-items:center;font-size:26px;color:#000}
+.starb{border-radius:999px;border:3px solid var(--line);background:rgba(0,0,0,.3);font-size:30px;padding:4px 22px;filter:grayscale(1);opacity:.6}
+.starb.on{filter:none;opacity:1;border-color:var(--lava2);background:rgba(255,210,63,.2)}
+.mid{display:flex;flex-direction:column;gap:14px;justify-content:center;align-items:stretch}
+.opt{display:flex;gap:10px}
+.optb{flex:1;border-radius:20px;border:4px solid var(--line);background:var(--glass);padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;font:700 22px var(--display)}
+.optb .ic{font-size:38px;line-height:1}
+.optb small{font:600 14px var(--body);opacity:.85;line-height:1.2;text-align:center}
+.optb.sel{border-color:var(--lava2);background:rgba(255,160,40,.25);box-shadow:0 0 22px rgba(255,160,40,.45)}
+.optb.lv1.sel{border-color:#7dff9a;background:rgba(60,220,120,.22)}
+.optb.lv2.sel{border-color:#ff9f43}
+.cnt .optb{font:700 34px var(--display)}
+.startb{border:none;border-radius:28px;padding:16px 10px;font:44px var(--display);color:#2a1100;
+  background:linear-gradient(180deg,#9dff7a,#22c55e);box-shadow:0 8px 0 #0e6b30,0 16px 30px rgba(0,0,0,.45);animation:redpulse 1.6s infinite}
+.startb:active{transform:translateY(6px);box-shadow:0 2px 0 #0e6b30}
+@media (max-width:820px),(max-aspect-ratio:1/1){
+  .setup{grid-template-columns:1fr 1fr;gap:10px}
+  .mid{grid-column:1/-1;order:3;gap:10px}
+  .pcard .preview{width:96px;height:96px}
+  .pcard{padding:10px;gap:8px}
+  .optb{padding:8px 6px}
+}
+@media (max-width:520px){
+  .colors{grid-template-columns:repeat(3,1fr)}
+  .pcard input{font-size:18px;padding:6px}
+  .title{font-size:44px}
+  .startb{font-size:34px;padding:10px}
+}
+@media (max-height:620px) and (min-aspect-ratio:1/1){
+  .title{font-size:44px}
+  .pcard{padding:8px;gap:6px}
+  .pcard .preview{width:84px;height:84px}
+  .grid6{grid-template-columns:repeat(6,1fr);max-width:none}
+  .colb{max-width:36px}
+  .colors{gap:5px}
+  .optb{padding:6px;font-size:18px}.optb .ic{font-size:26px}
+  .startb{font-size:32px;padding:8px}
+}
+
+/* ---------- הגדרות ---------- */
+.sheet{background:#1f1229;border:3px solid var(--line);border-radius:26px;padding:18px 20px;width:min(560px,100%);display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.6);margin:auto}
+.sheet h2{margin:0;font:34px var(--display);text-align:center}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;font-size:20px}
+.row .opt{flex:none}
+.row .optb{padding:8px 14px;font-size:20px;flex:none}
+.sw{width:84px;height:46px;border-radius:999px;border:3px solid var(--line);background:#3a2a44;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:32px;height:32px;border-radius:50%;background:#ccc;transition:.2s}
+.sw.on{background:#22c55e}.sw.on::after{inset-inline-start:42px;background:#fff}
+input[type=range]{width:200px;accent-color:var(--lava)}
+.sheetbtns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.bigb{border:none;border-radius:20px;padding:12px 22px;font:28px var(--display);display:flex;align-items:center;gap:8px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+.bigb.green{background:#22c55e;color:#062a12}.bigb.orange{background:#ff9f2e;color:#2a1100}.bigb.gray{background:#4a3a56;color:#fff}
+
+/* ---------- ניצחון ---------- */
+.win{flex-direction:column;gap:14px;text-align:center;background:radial-gradient(circle at 50% 40%,rgba(255,200,60,.25),rgba(14,6,20,.86) 65%)}
+.win .trophy{font-size:min(26vh,180px);line-height:1;animation:trophy 1.2s ease-in-out infinite;filter:drop-shadow(0 0 40px #ffd23f)}
+@keyframes trophy{50%{transform:translateY(-14px) rotate(-4deg) scale(1.05)}}
+.win .wname{font:clamp(36px,7vw,72px) var(--display);color:#ffe27a;text-shadow:0 5px 0 #6b2a00}
+.win canvas.wport{width:min(24vh,170px);height:min(24vh,170px)}
+.win .gems{display:flex;gap:24px;justify-content:center;flex-wrap:wrap}
+.win .gemcard{background:var(--glass);border:3px solid var(--line);border-radius:20px;padding:8px 16px;display:flex;align-items:center;gap:10px;font:900 30px var(--body)}
+.win .gemcard canvas{width:64px;height:64px}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+
+<div id="app" dir="rtl" lang="he">
+  <canvas id="cv"></canvas>
+  <div id="p0" class="panel" hidden></div>
+  <div id="p1" class="panel" hidden></div>
+  <div id="edge" hidden></div>
+  <div id="zone" hidden></div>
+  <div id="banner"><canvas></canvas><b></b></div>
+  <div id="tools" hidden>
+    <button class="tool" id="tSound" aria-label="צליל">🔊</button>
+    <button class="tool" id="tLite" aria-label="מצב קל">🪶</button>
+    <button class="tool" id="tFull" aria-label="מסך מלא">⛶</button>
+    <button class="tool" id="tNew" aria-label="משחק חדש">🔄</button>
+    <button class="tool" id="tGear" aria-label="הגדרות">⚙️<svg class="ring" viewBox="0 0 68 68"><circle id="gearRing" cx="34" cy="34" r="30" fill="none" stroke="#ffd23f" stroke-width="5" stroke-dasharray="188.5" stroke-dashoffset="188.5" stroke-linecap="round"/></svg></button>
+  </div>
+  <div id="toast" hidden></div>
+  <div id="rotateHint">📱↻</div>
+  <div id="setup" class="screen"></div>
+  <div id="settings" class="screen" hidden></div>
+  <div id="winScreen" class="screen win" hidden></div>
+</div>
+
+<script src="net.js?v=9"></script>
+<script src="sigc.js?v=9"></script>
+<script src="remote.js?v=9"></script>
+<script>
+/* ===== מנוע המשחק: חוקים טהורים, בלי ציור =====
+   שביל זיגזג עולה על ההר. 4 נהרות לבה חוצים אותו (משבצות צבעוניות = סכנה).
+   בנהר הצהוב ובנהר הכתום יש סולמות: 5 משבצות אבן מעל הלבה, שמחברות שורה לשורה מעליה.
+   הולכים על הסולם לפי הקלף, בדיוק כמו על השביל. מי שעומד על צבע — ההר יכול לשרוף אותו.
+   קלף הר געש: הגלגל (4 פלחים שווים) בוחר נהר; כל מי שעל הצבע שלו מחליק שורה למטה. */
+(function (root) {
+  const COLORS = ['red', 'orange', 'yellow', 'purple'];
+  const CMAP = { R: 'red', O: 'orange', Y: 'yellow', P: 'purple' };
+  const DEFAULT_SPEC = { path: `s R s O s Y s P s s s P s Y s O s R s s s R s O s Y s P s s s s s`, ladders: [4, 14], ladderLen: 5 };
+
+  function makeBoard(spec) {
+    spec = spec || DEFAULT_SPEC;
+    const toks = spec.path.trim().split(/\s+/);
+    const crack = {};
+    toks.forEach((t, k) => { if (CMAP[t]) crack[k + 1] = CMAP[t]; });
+    const L = toks.length, next = {}, down = {};
+    for (const c of COLORS) {
+      const js = Object.keys(crack).map(Number).filter(i => crack[i] === c).sort((a, b) => a - b);
+      js.forEach((j, k) => { next[j] = js[k + 1] || null; down[j] = k ? js[k - 1] : 0; });
+    }
+    const up = {};
+    for (const j of spec.ladders) up[j] = next[j];
+    return { L, crack, next, down, up, ladders: spec.ladders.slice(), n: spec.ladderLen };
+  }
+  let B = makeBoard();
+  function setBoard(spec) { B = makeBoard(Object.assign({}, DEFAULT_SPEC, spec)); api.B = B; }
+
+  const M = i => ({ k: 'm', i });
+  const LD = (j, s) => ({ k: 'l', j, s });          // משבצת s (1..n) בסולם שמתחיל בתחנה j
+  const same = (a, b) => a.k === b.k && (a.k === 'm' ? a.i === b.i : a.j === b.j && a.s === b.s);
+  const key = a => a.k === 'm' ? 'm' + a.i : 'l' + a.j + '_' + a.s;
+  const progress = a => a.k === 'm' ? a.i : a.j + (B.up[a.j] - a.j) * a.s / (B.n + 1);
+  const colorAt = a => a.k === 'l' ? B.crack[a.j] : (B.crack[a.i] || null);
+  const atTop = a => a.k === 'm' && a.i >= B.L;
+
+  // ---------- תנועה ----------
+  function nextSteps(a) {
+    if (a.k === 'l') return [a.s < B.n ? LD(a.j, a.s + 1) : M(B.up[a.j])];
+    if (a.i >= B.L) return [];
+    const out = [M(a.i + 1)];
+    if (B.up[a.i]) out.push(LD(a.i, 1));
+    return out;
+  }
+  function moveOptions(loc, n) {
+    const res = [];
+    (function walk(cur, left, path, climbed) {
+      if (left === 0 || atTop(cur)) {
+        if (!res.some(r => same(r.dest, cur))) res.push({ dest: cur, path: path.slice(), climb: climbed });
+        return;
+      }
+      for (const nx of nextSteps(cur)) {
+        path.push(nx);
+        walk(nx, left - 1, path, climbed || (cur.k === 'm' && nx.k === 'l'));
+        path.pop();
+      }
+    })(loc, n, [], false);
+    res.sort((a, b) => a.climb - b.climb); // הליכה רגילה ראשונה
+    return res;
+  }
+
+  // צעדים אחורה מהמקום (גם יורדים בסולם, משבצת אחר משבצת)
+  function backPath(loc, n) {
+    const out = []; let cur = loc;
+    for (let k = 0; k < n; k++) {
+      if (cur.k === 'l') cur = cur.s > 1 ? LD(cur.j, cur.s - 1) : M(cur.j);
+      else if (cur.i > 0) cur = M(cur.i - 1);
+      else break;
+      out.push(cur);
+    }
+    return out;
+  }
+  // ---------- איזון ----------
+  const CFG = {
+    pVolcano: [0.25, 0.3], pSurprise: 0.1, maxStep: 5,
+    tiredStart: 50, tiredFull: 75, tiredMin: 0.2,
+    boostTurn: 60, boostTurn2: 75, boostTurn3: 90,
+    dodgeBase: 0, helpHit: 0.45, helpWheel: 0.6, burnBack: 4
+  };
+  const SURPRISES = ['suit', 'rocket', 'dragon', 'dance'];
+  function volcanoChance(st) {
+    const base = CFG.pVolcano[st.level - 1];
+    if (st.turn <= CFG.tiredStart) return base;
+    const f = Math.min(1, (st.turn - CFG.tiredStart) / (CFG.tiredFull - CFG.tiredStart));
+    return base * (1 - f * (1 - CFG.tiredMin));
+  }
+  function anyoneOnColor(st) { return st.explorers.some(e => !atTop(e.loc) && colorAt(e.loc)); }
+  function drawCard(st, rng) {
+    // הר געש יוצא רק כשמישהו עומד על צבע — אחרת אין לו משמעות
+    const r = rng(), pv = anyoneOnColor(st) ? volcanoChance(st) : 0;
+    if (r < pv) return { type: 'volcano' };
+    if (r < pv + CFG.pSurprise) {
+      let pool = SURPRISES.slice();
+      if (st.players[st.current].suit) pool = pool.filter(s => s !== 'suit');
+      if (st.lastSurprise) pool = pool.filter(s => s !== st.lastSurprise);
+      return { type: 'surprise', kind: pool[Math.floor(rng() * pool.length)] };
+    }
+    const boost = st.turn >= CFG.boostTurn3 ? 3 : st.turn >= CFG.boostTurn2 ? 2 : st.turn >= CFG.boostTurn ? 1 : 0;
+    return { type: 'num', n: 1 + Math.floor(rng() * CFG.maxStep) + boost };
+  }
+
+  function newGame(opts) {
+    const st = {
+      level: opts.level || 1, nPer: 1, help: !!opts.help,
+      players: [0, 1].map(p => ({ name: (opts.names && opts.names[p]) || '', isChild: opts.child === p, suit: false, hits: 0, climbs: 0 })),
+      explorers: [], heat: { red: 0, orange: 0, yellow: 0, purple: 0 },
+      turn: 0, current: opts.first || 0, winner: null, lastSurprise: null, sinceEruption: 0, eruptions: 0
+    };
+    if (st.level === 2) { for (const c of COLORS) st.heat[c] = 1; if (opts.rng) st.heat[COLORS[Math.floor(opts.rng() * 4)]] = 2; }
+    for (let p = 0; p < 2; p++) st.explorers.push({ id: p * 10, team: p, loc: M(0) });
+    return st;
+  }
+  const childTeam = st => st.players.findIndex(p => p.isChild);
+  const isChildEx = (st, e) => st.help && st.players[e.team].isChild;
+
+  function numberOptions(st, n) {
+    const ex = st.explorers.find(e => e.team === st.current);
+    if (!ex || atTop(ex.loc)) return [];
+    return moveOptions(ex.loc, n).map(o => Object.assign({ ex: ex.id, from: ex.loc }, o));
+  }
+  function applyMove(st, opt) {
+    const ex = st.explorers.find(e => e.id === opt.ex);
+    ex.loc = opt.dest;
+    if (opt.climb) st.players[ex.team].climbs++;
+    if (atTop(ex.loc)) st.winner = ex.team;
+    return ex;
+  }
+  function wheelWeights() { return [1, 1, 1, 1]; }
+  function spinColor(st, rng) {
+    const w = [1, 1, 1, 1], ct = childTeam(st);
+    // עזרה לילד (סמויה)
+    COLORS.forEach((c, i) => { if (st.help && ct >= 0 && st.explorers.some(e => e.team === ct && colorAt(e.loc) === c)) w[i] *= CFG.helpWheel; });
+    const tot = w.reduce((a, b) => a + b, 0);
+    let r = rng() * tot;
+    for (let i = 0; i < 4; i++) { r -= w[i]; if (r < 0) return COLORS[i]; }
+    return COLORS[3];
+  }
+  function heatColor(st, c) {
+    if (st.level === 1) return { erupt: true };
+    if (st.heat[c] >= 2) { st.heat[c] = 0; return { erupt: true }; }
+    st.heat[c]++; return { erupt: false, heat: st.heat[c] };
+  }
+  function erupt(st, c, rng) {
+    st.eruptions++; st.sinceEruption = 0;
+    const hits = [], dodges = [], saved = [], used = [false, false];
+    for (const e of st.explorers.filter(e => colorAt(e.loc) === c)) {
+      const pl = st.players[e.team];
+      if (pl.suit) { saved.push(e.id); used[e.team] = true; continue; }
+      if (rng() < (isChildEx(st, e) ? CFG.helpHit : CFG.dodgeBase)) { dodges.push(e.id); continue; }
+      const from = e.loc, path = backPath(from, CFG.burnBack); // נשרף — חוזר כמה צעדים אחורה, לא להתחלה
+      e.loc = path.length ? path[path.length - 1] : from; pl.hits++;
+      hits.push({ id: e.id, from, to: e.loc, path });
+    }
+    used.forEach((u, t) => { if (u) st.players[t].suit = false; });
+    return { hits, dodges, saved };
+  }
+  function dragonTarget(st) {
+    const opp = st.explorers.filter(e => e.team !== st.current && progress(e.loc) > 0 && !atTop(e.loc));
+    return opp[0] || null;
+  }
+  function applyDragon(st, id) {
+    const e = st.explorers.find(x => x.id === id);
+    const p = e.loc.k === 'l' ? e.loc.j : e.loc.i;
+    e.loc = M(Math.max(0, p - (e.loc.k === 'l' ? 2 : 4)));
+    return e.loc;
+  }
+  function endTurn(st, extra) { st.turn++; st.sinceEruption++; if (!extra) st.current = 1 - st.current; }
+
+  const api = { COLORS, B, CFG, setBoard, makeBoard, DEFAULT_SPEC, M, LD, same, key, progress, colorAt, atTop, moveOptions,
+    drawCard, newGame, numberOptions, applyMove, wheelWeights, spinColor, heatColor, erupt, dragonTarget, applyDragon,
+    endTurn, volcanoChance, backPath, childTeam, SURPRISES, anyoneOnColor };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.VE = api;
+})(this);
+
+</script>
+<script>
+'use strict';
+/* ============================================================
+   הר הגעש — ממשק, ציור, צלילים ומהלך המשחק
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const now = () => performance.now();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeIn = t => t * t * t;
+const easeBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const safeLS = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+};
+
+/* ---------------- צבעים ---------------- */
+const CRACK = { red: '#ff3b30', orange: '#ff8a00', yellow: '#ffd60a', purple: '#b45cff' };
+const CRACK_HOT = { red: '#ffb0a0', orange: '#ffd08a', yellow: '#fff6b0', purple: '#e8c8ff' };
+const HEATC = ['#3ddc84', '#ff9f1c', '#ff2d2d'];
+const TEAM = [
+  { id: 'blue', c: '#2f7bf6' }, { id: 'green', c: '#22b45a' }, { id: 'pink', c: '#ff5fae' },
+  { id: 'teal', c: '#14c3c8' }, { id: 'white', c: '#eef0f5' }, { id: 'brown', c: '#a0693a' }
+];
+const TYPES = ['hat', 'astro', 'knight', 'dino', 'ninja', 'wizard'];
+const WHEEL_ORDER = ['purple', 'yellow', 'orange', 'red'];
+
+function shade(hex, f) { // f<0 כהה, f>0 בהיר
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; } else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; }
+function mixHex(a, b, t) {
+  const A = parseInt(a.slice(1), 16), B2 = parseInt(b.slice(1), 16);
+  const r = lerp(A >> 16, B2 >> 16, t), g = lerp(A >> 8 & 255, B2 >> 8 & 255, t), bb = lerp(A & 255, B2 & 255, t);
+  return `rgb(${r | 0},${g | 0},${bb | 0})`;
+}
+
+/* ---------------- גאומטריה של הלוח (יחידות עולם 1600×1000) ---------------- */
+const TILE = [null,
+  [1290, 930], [1170, 936], [1050, 940], [930, 942], [810, 942], [690, 940], [575, 936], [465, 928], [372, 898], [318, 825],
+  [342, 748], [440, 712], [560, 700], [680, 698], [800, 698], [920, 700], [1040, 704], [1158, 712], [1262, 690], [1312, 612],
+  [1270, 535], [1165, 500], [1045, 488], [930, 484], [815, 484], [700, 486], [588, 490], [478, 498], [392, 438], [372, 348],
+  [418, 265], [510, 205], [620, 160]];
+const TR = 32; // רדיוס משבצת
+const CRACK_PTS = {
+  purple: [[690, 188], [600, 300], [530, 410], [478, 498], [440, 600], [440, 712], [455, 820], [465, 928], [470, 1010]],
+  yellow: [[730, 192], [712, 300], [700, 400], [700, 486], [690, 590], [680, 698], [690, 940], [695, 1010]],
+  orange: [[860, 194], [882, 300], [900, 400], [930, 484], [925, 590], [920, 700], [925, 820], [930, 942], [935, 1010]],
+  red: [[918, 190], [1000, 300], [1100, 410], [1165, 500], [1158, 712], [1165, 820], [1170, 936], [1175, 1010]]
+};
+const CRATER = { x: 797, y: 165, rx: 152, ry: 30 };
+const FACE = { lx: 752, rx: 832, ey: 305, mx: 792, my: 392 };
+const BASE = { x: 1475, y: 935 };
+const SIL = [[-60, 1010], [120, 968], [215, 905], [262, 820], [272, 730], [266, 640], [274, 550], [270, 470], [266, 400], [282, 320], [328, 250], [398, 198], [490, 162], [580, 142], [650, 133],
+  [950, 133], [1030, 148], [1110, 188], [1180, 250], [1235, 330], [1290, 410], [1365, 470], [1402, 560], [1412, 650], [1390, 740], [1410, 830], [1484, 905], [1660, 1010]];
+
+const B = VE.B;
+function locXY(loc) {
+  if (loc.k === 'l') return LADPOS[loc.j][loc.s - 1];
+  if (loc.i === 0) return [BASE.x, BASE.y];
+  return TILE[loc.i];
+}
+// דגימת סדקים לעקומה חלקה
+function catmull(pts, seg = 10) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < seg; k++) {
+      const t = k / seg, t2 = t * t, t3 = t2 * t;
+      out.push([
+        .5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        .5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+// אבני הסולם: 5 משבצות על קשת אחת מעל הנהר, מהתחנה למטה עד התחנה למעלה
+const LADPOS = {}, LADBEND = { 4: 1.3, 6: -1, 14: -1.3, 16: 1 };
+function bez(p0, c, p1, t) { const u = 1 - t; return [u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1]]; }
+for (const j of B.ladders) {
+  const p0 = TILE[j], p1 = TILE[B.up[j]], mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy), side = LADBEND[j] || 1;
+  const c = [mx - dy / l * 165 * side, my + dx / l * 165 * side];
+  const samp = Array.from({ length: 61 }, (_, k) => bez(p0, c, p1, k / 60));
+  let len = 0; for (let k = 1; k < samp.length; k++) len += Math.hypot(samp[k][0] - samp[k - 1][0], samp[k][1] - samp[k - 1][1]);
+  const m = 60 / len; // מרווח מהתחנות
+  LADPOS[j] = Array.from({ length: B.n }, (_, k) => along(samp, m + k * (1 - 2 * m) / (B.n - 1)));
+  LADPOS[j].ang = Array.from({ length: B.n }, (_, k) => { const f = m + k * (1 - 2 * m) / (B.n - 1), a2 = along(samp, Math.max(0, f - .02)), b2 = along(samp, Math.min(1, f + .02)); return Math.atan2(b2[1] - a2[1], b2[0] - a2[0]); });
+  LADPOS[j].samp = samp;
+  LADPOS[j].ctrl = c;
+}
+// הנהר עובר בדיוק מתחת לאבני הסולם, כך שהלבה זורמת עליהן
+for (const j of B.ladders) {
+  const c = B.crack[j], arr = CRACK_PTS[c];
+  const nearIdx = t => { let bi = 0, bd = 1e9; arr.forEach((p, i) => { const d = Math.hypot(p[0] - t[0], p[1] - t[1]); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const iTop = nearIdx(TILE[B.up[j]]), iBot = nearIdx(TILE[j]);
+  const lo = Math.min(iTop, iBot), hi = Math.max(iTop, iBot);
+  arr.splice(lo + 1, hi - lo - 1, ...LADPOS[j].slice().reverse());
+}
+const CRACKS = {};
+for (const c of VE.COLORS) {
+  const pts = catmull(CRACK_PTS[c], 12);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  // סדק משונן: היסטים קבועים
+  let seed = c.charCodeAt(0) * 7;
+  const jag = pts.map((p, i) => { seed = (seed * 9301 + 49297) % 233280; return (seed / 233280 - .5) * (i % 3 === 0 ? 7 : 3); });
+  CRACKS[c] = { pts, cum, len: cum[cum.length - 1], jag };
+}
+// מסלולי טיפוס: קטע הנהר בין תחנה לתחנה שמעליה (מלמטה למעלה)
+const SEG = {};   // קטע נהר בין תחנה לתחנה שמעליה (מלמטה למעלה) — לכל הצבעים, להחלקות
+for (const [j, u] of Object.entries(B.next)) {
+  if (!u) continue;
+  const c = B.crack[j], cr = CRACKS[c];
+  const near = t => { let bi = 0, bd = 1e9; cr.pts.forEach((p, i) => { const d = Math.hypot(p[0] - t[0], p[1] - t[1]); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const a = near(TILE[j]), b = near(TILE[u]);
+  SEG[j] = { from: +j, to: u, color: c, pts: cr.pts.slice(Math.min(a, b), Math.max(a, b) + 1).reverse() };
+}
+// נקודה לאורך מסלול שבור לפי חלק 0..1
+function along(pts, f) {
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const L = cum[cum.length - 1] * clamp(f, 0, 1); let i = cum.findIndex(v => v >= L); if (i <= 0) return pts[0];
+  const t = (L - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+  return [lerp(pts[i - 1][0], pts[i][0], t), lerp(pts[i - 1][1], pts[i][1], t)];
+}
+const TRAIL = catmull([[BASE.x - 40, BASE.y - 5], ...TILE.slice(1)], 8);
+
+/* ---------------- צלילים (נוצרים בקוד) ---------------- */
+const AU = {
+  ctx: null, master: null, vol: .8, on: true, rumbleNode: null, beatTimer: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination);
+      this.applyVol();
+      const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+    } catch (e) { this.ctx = null; }
+  },
+  applyVol() { if (this.master) this.master.gain.value = this.on ? this.vol : 0; },
+  scary() { return G.gentle ? .35 : 1; },
+  tone(f, d, type = 'sine', v = .3, f2 = null, delay = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + .05);
+  },
+  noise(d, ftype, f, v = .3, q = 1, f2 = null, delay = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), fl = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = this.noiseBuf; fl.type = ftype; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    s.connect(fl); fl.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + d + .05);
+  },
+  tap() { this.tone(660, .08, 'triangle', .18, 990); },
+  flip() { this.noise(.25, 'bandpass', 1200, .25, 1, 4000); this.tone(520, .12, 'triangle', .12, 780, .05); },
+  step(i) { this.tone(300 + i * 70, .1, 'square', .07, 200 + i * 70); this.noise(.06, 'lowpass', 900, .12); },
+  land() { this.tone(180, .15, 'sine', .25, 90); this.noise(.12, 'lowpass', 600, .2); },
+  boom() { const s = this.scary(); this.noise(1.6, 'lowpass', 900, .9 * s, 1, 60); this.tone(110, 1.2, 'sine', .7 * s, 30); this.tone(60, 1.5, 'triangle', .5 * s, 25); },
+  rumble(on) {
+    if (!this.ctx) return;
+    if (on && !this.rumbleNode) {
+      const s = this.ctx.createBufferSource(), fl = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      s.buffer = this.noiseBuf; s.loop = true; fl.type = 'lowpass'; fl.frequency.value = 110; fl.Q.value = 4;
+      g.gain.setValueAtTime(0, this.ctx.currentTime); g.gain.linearRampToValueAtTime(.55 * this.scary(), this.ctx.currentTime + .8);
+      s.connect(fl); fl.connect(g); g.connect(this.master); s.start();
+      this.rumbleNode = { s, g };
+    } else if (!on && this.rumbleNode) {
+      const { s, g } = this.rumbleNode; const t = this.ctx.currentTime;
+      g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .8); s.stop(t + .9);
+      this.rumbleNode = null;
+    }
+  },
+  heartbeat(on) {
+    clearTimeout(this.beatTimer);
+    if (!on || G.gentle) return;
+    let gap = 700;
+    const beat = () => {
+      this.tone(58, .16, 'sine', .55, 40); this.tone(52, .16, 'sine', .45, 38, .17);
+      gap = Math.max(300, gap * .93); this.beatTimer = setTimeout(beat, gap);
+    };
+    beat();
+  },
+  tick(p = 1) { this.tone(1500 * p, .03, 'square', .1); },
+  sizzle() { this.noise(1.2, 'highpass', 3000, .25, .7); },
+  cough() { for (let i = 0; i < 3; i++) this.noise(.12, 'bandpass', 700 - i * 80, .4, 3, 300, i * .2); },
+  poof() { this.noise(.35, 'bandpass', 500, .35, 1, 2500); },
+  gem() { [1318, 1568, 1976, 2637].forEach((f, i) => this.tone(f, .25, 'triangle', .15, null, i * .07)); },
+  rocket() { this.noise(1, 'bandpass', 400, .4, 1, 3000); this.tone(200, 1, 'sawtooth', .08, 900); },
+  roar() { const s = this.scary(); this.tone(140, .9, 'sawtooth', .25 * s, 70); this.noise(.9, 'bandpass', 500, .35 * s, 2, 200); },
+  geyser() { this.noise(1.3, 'bandpass', 600, .5, .8, 3500); },
+  dance() { [523, 659, 784, 659, 880, 784, 1047].forEach((f, i) => this.tone(f, .16, 'square', .09, null, i * .14)); [262, 330, 392, 330].forEach((f, i) => this.tone(f, .3, 'triangle', .12, null, i * .28)); },
+  fanfare() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => this.tone(f, i > 4 ? .5 : .2, 'square', .12, null, i * .16)); },
+  snore() { this.noise(1.1, 'lowpass', 300, .08, 3, 500); },
+  giggle() { [900, 1100, 950, 1200, 1000].forEach((f, i) => this.tone(f, .07, 'sine', .14, f * 1.2, i * .08)); },
+  nono() { this.tone(500, .15, 'square', .1); this.tone(400, .2, 'square', .1, null, .2); },
+  blep() { this.tone(300, .15, 'sine', .2, 900); },
+  suit() { [392, 523, 659, 784].forEach((f, i) => this.tone(f, .18, 'triangle', .15, null, i * .08)); this.noise(.5, 'highpass', 2500, .12); },
+  heat() { for (let i = 0; i < 5; i++) this.tone(rand(180, 320), .12, 'sine', .14, rand(400, 700), i * .1); this.noise(.8, 'highpass', 2200, .15); },
+  phew() { this.tone(900, .35, 'sine', .14, 400); },
+  bubble() { this.tone(500, .3, 'sine', .2, 1200); this.noise(.5, 'highpass', 4000, .15); },
+  click() { this.tone(160, .12, 'square', .25, 80); this.noise(.1, 'lowpass', 400, .3); },
+  sneeze() { this.noise(.15, 'bandpass', 1500, .25, 2, 800); this.noise(.4, 'bandpass', 900, .4, 1, 300, .25); }
+};
+
+/* ---------------- מצב כללי ---------------- */
+const G = {
+  phase: 'setup', st: null, cfg: null, gentle: false, help: true, ts: 1, auto: false,
+  mood: 0, moodT: 0, sky: 0, shake: 0, flash: 0, wakeEyes: 0,
+  lava: null,      // {color, p, cool}
+  dragon: null, geyserFx: null,
+  markers: [], targets: [], waitRes: null, armedAt: 0,
+  forced: [], forcedColor: null, extra: false, lastTap: 0
+};
+const V = {}; // מצב ציור של כל חוקר
+let P = []; // חלקיקים
+
+/* ---------------- אנימציה ---------------- */
+const tweens = new Set();
+const CANCEL = { cancel: true };
+let gameToken = 0;
+// כל אנימציה שייכת למשחק מסוים; משחק חדש מבטל את האנימציות של הקודם
+function tween(ms, fn, ez = ease, epoch = gameToken) {
+  const pr = new Promise((res, rej) => {
+    if (epoch !== null && epoch !== gameToken) { rej(CANCEL); return; }
+    const d = Math.max(0, ms * G.ts);
+    if (d === 0) { fn(1, 1); res(); return; }
+    tweens.add({ t0: now(), d, fn, ez, res, rej, epoch });
+  });
+  pr.catch(() => { }); // ביטול של משחק ישן אינו שגיאה
+  return pr;
+}
+const wait = ms => tween(ms, () => { });
+window.addEventListener('unhandledrejection', e => { if (e.reason === CANCEL) e.preventDefault(); });
+function runTweens(t) {
+  for (const tw of [...tweens]) {
+    if (tw.epoch !== null && tw.epoch !== gameToken) { tweens.delete(tw); tw.rej(CANCEL); continue; }
+    const p = clamp((t - tw.t0) / tw.d, 0, 1);
+    try { tw.fn(tw.ez(p), p); } catch (e) { console.error(e); }
+    if (p >= 1) { tweens.delete(tw); tw.res(); }
+  }
+}
+
+/* ---------------- קנבס ופריסה ---------------- */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, S = 1, OX = 0, OY = 0, isPortrait = false;
+let layerUnder = null, layerOver = null;
+const VIEW_L = { x: 0, y: 0, w: 1600, h: 1000 }, VIEW_P = { x: 250, y: 20, w: 1310, h: 990 };
+function layout() {
+  W = innerWidth; H = innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, W * H > 9e5 ? 1 : 1.5);
+  if (G.lite) DPR = Math.min(DPR, W * H > 9e5 ? .6 : .75); // מצב קל: פחות פיקסלים לצייר, הדפדפן מגדיל
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  isPortrait = W / H < 1.12;
+  if (!isPortrait) {
+    const v = VIEW_L; S = Math.min(W / v.w, H / v.h); OX = (W - v.w * S) / 2 - v.x * S; OY = (H - v.h * S) / 2 - v.y * S;
+    if (W / H > 1.75) OY = H - v.h * S; // מסכים רחבים במיוחד
+  } else {
+    const v = VIEW_P, hud = clamp(H * .36, 260, 520);
+    S = Math.min(W / v.w, (H - hud) / v.h); OX = (W - v.w * S) / 2 - v.x * S; OY = 4 - v.y * S;
+  }
+  buildLayers();
+  layoutHud();
+}
+const wx = x => OX + x * S, wy = y => OY + y * S;
+
+/* ---------- שכבות קבועות ---------- */
+function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+// קו מתאר משונן של ההר (מחושב פעם אחת)
+const SILJ = (() => {
+  const out = [], rnd = seeded(11);
+  for (let i = 0; i < SIL.length - 1; i++) {
+    const p0 = i ? [(SIL[i - 1][0] + SIL[i][0]) / 2, (SIL[i - 1][1] + SIL[i][1]) / 2] : SIL[0];
+    const p1 = [(SIL[i][0] + SIL[i + 1][0]) / 2, (SIL[i][1] + SIL[i + 1][1]) / 2], c = SIL[i];
+    for (let k = 0; k < 8; k++) {
+      const t = k / 8, u = 1 - t;
+      const x = u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0], y = u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1];
+      const amp = y < 400 ? 7 : y < 800 ? 4 : 2;
+      out.push([x + (rnd() - .5) * amp * 2, y + (rnd() - .5) * amp * 1.5]);
+    }
+  }
+  out.push(SIL[SIL.length - 1]);
+  return out;
+})();
+function silPath(c, yb = 1100) {
+  c.beginPath(); c.moveTo(SILJ[0][0], SILJ[0][1]);
+  for (let i = 1; i < SILJ.length; i++) c.lineTo(SILJ[i][0], SILJ[i][1]);
+  c.lineTo(1660, yb + 40); c.lineTo(-60, yb + 40); c.closePath();
+}
+function makeLayer() {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(W * DPR); c.height = Math.ceil(H * DPR);
+  const x = c.getContext('2d'); x.setTransform(S * DPR, 0, 0, S * DPR, OX * DPR, OY * DPR);
+  return [c, x];
+}
+// גבולות העולם הנראים במסך
+function visWorld() { return { x0: -OX / S - 20, x1: (W - OX) / S + 20, y0: -OY / S - 20, y1: (H - OY) / S + 20 }; }
+function buildLayers() {
+  const r = seeded(7);
+  const [cu, u] = makeLayer();
+  // שמיים, שמש ועננים (קבועים — חוסך ציור בכל פריים)
+  const VW0 = visWorld();
+  const skg = u.createLinearGradient(0, VW0.y0, 0, VW0.y0 + (VW0.y1 - VW0.y0) * .8);
+  skg.addColorStop(0, '#58b4ff'); skg.addColorStop(1, '#ffd6a0');
+  u.fillStyle = skg; u.fillRect(VW0.x0, VW0.y0, VW0.x1 - VW0.x0, VW0.y1 - VW0.y0);
+  u.fillStyle = rgba('#fff3c4', .2); u.beginPath(); u.arc(1250, 150, 95, 0, 7); u.fill();
+  u.fillStyle = rgba('#fff3c4', .9); u.beginPath(); u.arc(1250, 150, 60, 0, 7); u.fill();
+  for (const cl of clouds) {
+    u.fillStyle = 'rgba(255,255,255,.85)'; u.save(); u.translate(cl.x - 150, cl.y); u.scale(cl.s, cl.s);
+    u.beginPath(); u.arc(0, 0, 34, 0, 7); u.arc(40, -16, 44, 0, 7); u.arc(86, 0, 34, 0, 7); u.arc(40, 8, 36, 0, 7); u.fill(); u.restore();
+  }
+  // ים רחוק
+  const sea = u.createLinearGradient(0, 690, 0, 820);
+  sea.addColorStop(0, '#5fb8d8'); sea.addColorStop(1, '#2e7fa8');
+  const VW = visWorld();
+  u.fillStyle = sea; u.fillRect(VW.x0, 700, VW.x1 - VW.x0, 140);
+  u.strokeStyle = 'rgba(255,255,255,.35)'; u.lineWidth = 2;
+  for (let i = 0; i < 40; i++) { const x = r() * 1600, y = 710 + r() * 90; u.beginPath(); u.moveTo(x, y); u.lineTo(x + 14 + r() * 20, y); u.stroke(); }
+  // גבעות רחוקות
+  const gx0 = Math.floor(VW.x0 / 40) * 40 - 40, gx1 = VW.x1 + 40, gy1 = Math.max(1000, VW.y1);
+  u.fillStyle = '#4f8f62'; u.beginPath(); u.moveTo(gx0, gy1);
+  for (let x = gx0; x <= gx1; x += 40) u.lineTo(x, 790 + Math.sin(x * .006) * 30 + Math.sin(x * .017) * 14);
+  u.lineTo(gx1, gy1); u.fill();
+  u.fillStyle = '#3a7a4c'; u.beginPath(); u.moveTo(gx0, gy1);
+  for (let x = gx0; x <= gx1; x += 40) u.lineTo(x, 870 + Math.sin(x * .009 + 2) * 30);
+  u.lineTo(gx1, gy1); u.fill();
+  u.fillStyle = '#2d6a35'; u.fillRect(gx0, 1000, gx1 - gx0, gy1 - 1000 + 40);
+  // דקלים ברקע
+  for (const [x, y, s, f] of [[90, 900, 1.1, 1], [190, 935, .8, -1], [1530, 905, 1.15, -1], [1440, 960, .75, 1], [40, 990, .9, -1]]) palm(u, x, y, s, f);
+  // גוף ההר
+  silPath(u, gy1);
+  const g = u.createLinearGradient(0, 130, 0, 1000);
+  g.addColorStop(0, '#231a20'); g.addColorStop(.22, '#3a2a2e'); g.addColorStop(.45, '#5a4036'); g.addColorStop(.66, '#6a4c38'); g.addColorStop(.8, '#55602f'); g.addColorStop(1, '#2d6a35');
+  u.fillStyle = g; u.fill();
+  u.save(); silPath(u); u.clip();
+  // פאות סלע
+  for (let i = 0; i < 260; i++) {
+    const x = 240 + r() * 1200, y = 140 + r() * 700, s = 18 + r() * 50;
+    const top = y < 450;
+    u.fillStyle = r() < .5 ? `rgba(0,0,0,${.05 + r() * .1})` : `rgba(255,200,160,${.03 + r() * .05})`;
+    u.beginPath(); u.moveTo(x, y); u.lineTo(x + s, y + s * (.2 + r() * .3)); u.lineTo(x + s * (.3 + r() * .4), y + s * (.7 + r() * .4)); u.lineTo(x - s * .3, y + s * .5); u.closePath(); u.fill();
+  }
+  const sh = u.createLinearGradient(260, 0, 1420, 0);
+  sh.addColorStop(0, 'rgba(10,0,20,.42)'); sh.addColorStop(.4, 'rgba(0,0,0,0)'); sh.addColorStop(.75, 'rgba(255,210,150,.10)'); sh.addColorStop(1, 'rgba(10,0,20,.2)');
+  u.fillStyle = sh; u.fillRect(0, 0, 1600, 1000);
+  // זוהר חם ליד הלוע
+  const hg = u.createRadialGradient(CRATER.x, CRATER.y + 20, 20, CRATER.x, CRATER.y + 20, 360);
+  hg.addColorStop(0, 'rgba(255,110,40,.35)'); hg.addColorStop(1, 'rgba(255,80,20,0)');
+  u.fillStyle = hg; u.fillRect(0, 0, 1600, 700);
+  // שכבות סלע
+  for (let i = 0; i < 170; i++) {
+    const y = 160 + r() * 800, x = 250 + r() * 1150, w = 30 + r() * 90;
+    u.strokeStyle = r() < .5 ? 'rgba(0,0,0,.22)' : 'rgba(255,220,190,.08)'; u.lineWidth = 2 + r() * 2.5; u.lineCap = 'round';
+    u.beginPath(); u.moveTo(x, y); u.quadraticCurveTo(x + w / 2, y - 6 + r() * 12, x + w, y + r() * 8 - 4); u.stroke();
+  }
+  // צמחייה בחלק התחתון
+  for (let i = 0; i < 220; i++) {
+    const x = 150 + r() * 1320, y = 770 + r() * 240;
+    const ok = TILE.every((t, k) => !t || Math.hypot(t[0] - x, t[1] - y) > 46) && Object.values(CRACKS_RAW()).every(cp => cp.every(p => Math.hypot(p[0] - x, p[1] - y) > 34));
+    if (!ok) continue;
+    const s = 9 + r() * 15, gc = ['#2f8f3e', '#3aa34a', '#25753a', '#4bb35a', '#1f6a33'][Math.floor(r() * 5)];
+    u.fillStyle = 'rgba(0,0,0,.25)'; u.beginPath(); u.ellipse(x, y + 2, s * 1.4, s * .4, 0, 0, 7); u.fill();
+    u.fillStyle = gc; for (let k = 0; k < 4; k++) { u.beginPath(); u.arc(x + (k - 1.5) * s * .55, y - s * .3 - (k % 2) * s * .25, s * (.55 + r() * .3), 0, 7); u.fill(); }
+    u.fillStyle = 'rgba(255,255,255,.14)'; u.beginPath(); u.arc(x - s * .3, y - s * .7, s * .3, 0, 7); u.fill();
+    if (r() < .12) { u.fillStyle = pick(['#ff5fae', '#ffd23f', '#ff7a1a', '#fff']); u.beginPath(); u.arc(x + rand(-s, s) * .5, y - s * .6, 3, 0, 7); u.fill(); }
+  }
+  // סלעים
+  for (let i = 0; i < 50; i++) {
+    const x = 280 + r() * 1100, y = 200 + r() * 600;
+    if (TILE.some(t => t && Math.hypot(t[0] - x, t[1] - y) < 50)) continue;
+    if (Math.hypot(x - FACE.mx, y - (FACE.ey + FACE.my) / 2) < 120) continue;
+    const s = 6 + r() * 12;
+    u.fillStyle = '#1e171c'; u.beginPath(); u.ellipse(x, y, s * 1.2, s * .8, 0, 0, 7); u.fill();
+    u.fillStyle = 'rgba(255,230,200,.12)'; u.beginPath(); u.ellipse(x - s * .3, y - s * .3, s * .5, s * .3, 0, 0, 7); u.fill();
+  }
+  u.restore();
+  // קו אור על קצה ההר
+  u.save(); u.lineWidth = 6; u.lineJoin = 'round';
+  const rim = u.createLinearGradient(200, 0, 1450, 0);
+  rim.addColorStop(0, 'rgba(0,0,0,.35)'); rim.addColorStop(.5, 'rgba(255,190,120,.35)'); rim.addColorStop(1, 'rgba(255,230,180,.55)');
+  u.strokeStyle = rim; u.beginPath(); u.moveTo(SIL[1][0], SIL[1][1]);
+  for (let i = 1; i < SIL.length - 2; i++) { const mx = (SIL[i][0] + SIL[i + 1][0]) / 2, my = (SIL[i][1] + SIL[i + 1][1]) / 2; u.quadraticCurveTo(SIL[i][0], SIL[i][1], mx, my); }
+  u.stroke(); u.restore();
+  // סלע בזלת כהה ליד הפסגה
+  u.save(); silPath(u); u.clip();
+  const bas = u.createLinearGradient(0, 120, 0, 420); bas.addColorStop(0, 'rgba(12,6,10,.55)'); bas.addColorStop(1, 'rgba(12,6,10,0)');
+  u.fillStyle = bas; u.fillRect(0, 100, 1600, 340);
+  // עורקי לבה דקים שזוהרים מתחת לסלע
+  const vr = seeded(23);
+  for (let k = 0; k < 16; k++) {
+    let x = CRATER.x + (vr() - .5) * 2 * CRATER.rx * .95, y = CRATER.y + 18;
+    if (Object.values(CRACK_PTS).some(cp => Math.abs(cp[0][0] - x) < 26)) continue;
+    u.beginPath(); u.moveTo(x, y);
+    const len = 3 + Math.floor(vr() * 4);
+    for (let s = 0; s < len; s++) { x += (vr() - .5) * 26 + (x - CRATER.x) * .06; y += 14 + vr() * 14; u.lineTo(x, y); }
+    u.strokeStyle = 'rgba(255,90,30,.25)'; u.lineWidth = 7; u.stroke();
+    u.strokeStyle = 'rgba(255,170,60,.55)'; u.lineWidth = 2; u.stroke();
+  }
+  u.restore();
+  // לוע עם שפה סלעית
+  u.fillStyle = '#3a2a2c'; u.beginPath(); u.ellipse(CRATER.x, CRATER.y + 6, CRATER.rx + 14, CRATER.ry + 12, 0, 0, 7); u.fill();
+  u.fillStyle = '#140b0e'; u.beginPath(); u.ellipse(CRATER.x, CRATER.y, CRATER.rx, CRATER.ry, 0, 0, 7); u.fill();
+  u.strokeStyle = 'rgba(255,200,160,.18)'; u.lineWidth = 4; u.beginPath(); u.ellipse(CRATER.x, CRATER.y - 2, CRATER.rx + 8, CRATER.ry + 6, 0, Math.PI * 1.05, Math.PI * 1.95); u.stroke();
+  u.strokeStyle = '#2a1c1e'; u.lineWidth = 8; u.beginPath(); u.ellipse(CRATER.x, CRATER.y + 3, CRATER.rx, CRATER.ry, 0, 0, Math.PI); u.stroke();
+  // שביל עפר
+  u.lineCap = 'round'; u.lineJoin = 'round';
+  const tr = () => { u.beginPath(); u.moveTo(TRAIL[0][0], TRAIL[0][1]); for (const p of TRAIL) u.lineTo(p[0], p[1]); };
+  tr(); u.strokeStyle = 'rgba(30,18,10,.55)'; u.lineWidth = 46; u.stroke();
+  tr(); u.strokeStyle = '#a88a62'; u.lineWidth = 36; u.stroke();
+  tr(); u.strokeStyle = 'rgba(255,240,210,.18)'; u.lineWidth = 14; u.setLineDash([2, 22]); u.stroke(); u.setLineDash([]);
+  // חריצי הסדקים
+  for (const c of VE.COLORS) {
+    const cr = CRACKS[c];
+    for (const [w, col] of [[30, 'rgba(0,0,0,.35)'], [20, '#170a0a']]) {
+      u.beginPath();
+      cr.pts.forEach((p, i) => { const t = cr.cum[i] / cr.len, ww = w * (1.15 - t * .45); const j = cr.jag[i]; i ? u.lineTo(p[0] + j, p[1]) : u.moveTo(p[0], p[1]); });
+      u.strokeStyle = col; u.lineWidth = w; u.stroke();
+    }
+  }
+  // זוהר בסיסי של הנהרות (קבוע)
+  u.lineCap = 'round'; u.lineJoin = 'round';
+  for (const c of VE.COLORS) {
+    const cr = CRACKS[c];
+    for (const [w, col] of [[12, rgba(CRACK[c], .55)], [4, rgba(CRACK_HOT[c], .6)]]) {
+      u.beginPath(); cr.pts.forEach((p, i) => { const x = p[0] + cr.jag[i] * .6; i ? u.lineTo(x, p[1]) : u.moveTo(x, p[1]); });
+      u.strokeStyle = col; u.lineWidth = w; u.stroke();
+    }
+  }
+  const o = u;
+  // סולמות חבל: שני חבלים ושלבי עץ מעל נהר הלבה
+  for (const j of B.ladders) {
+    const sp = LADPOS[j].samp;
+    o.lineCap = 'round'; o.lineJoin = 'round';
+    for (const side of [-1, 1]) {
+      o.beginPath();
+      sp.forEach((p, i) => { const q = sp[Math.min(sp.length - 1, i + 1)], r0 = sp[Math.max(0, i - 1)], dx = q[0] - r0[0], dy = q[1] - r0[1], l = Math.hypot(dx, dy) || 1;
+        const x = p[0] - dy / l * 30 * side, y = p[1] + dx / l * 30 * side; i ? o.lineTo(x, y) : o.moveTo(x, y); });
+      o.strokeStyle = 'rgba(40,22,8,.95)'; o.lineWidth = 8; o.stroke();
+      o.strokeStyle = '#c99a5e'; o.lineWidth = 4; o.stroke();
+    }
+    LADPOS[j].forEach(([x, y], k) => {
+      o.save(); o.translate(x, y); o.rotate(LADPOS[j].ang[k] + Math.PI / 2);
+      o.fillStyle = 'rgba(0,0,0,.45)'; o.fillRect(-33, -9, 66, 22);
+      const wg = o.createLinearGradient(0, -11, 0, 11); wg.addColorStop(0, '#b07a44'); wg.addColorStop(1, '#6a4320');
+      o.fillStyle = wg; o.beginPath(); o.roundRect ? o.roundRect(-34, -12, 68, 22, 6) : o.rect(-34, -12, 68, 22); o.fill();
+      o.strokeStyle = '#3a220c'; o.lineWidth = 3; o.stroke();
+      o.strokeStyle = 'rgba(255,230,190,.25)'; o.lineWidth = 2; o.beginPath(); o.moveTo(-28, -6); o.lineTo(28, -6); o.stroke();
+      o.restore();
+    });
+  }
+  // משבצות
+  for (let i = 1; i <= B.L; i++) {
+    const [x, y] = TILE[i];
+    if (i === B.L) continue;
+    o.fillStyle = 'rgba(0,0,0,.35)'; o.beginPath(); o.ellipse(x + 3, y + 7, TR + 2, TR * .78, 0, 0, 7); o.fill();
+    const c = B.crack[i];
+    const gr = o.createRadialGradient(x - 8, y - 10, 4, x, y, TR + 4);
+    if (c) { gr.addColorStop(0, '#6b5a5a'); gr.addColorStop(1, '#2b1f22'); }
+    else { gr.addColorStop(0, '#f6e7c8'); gr.addColorStop(1, '#b89a6e'); }
+    o.fillStyle = gr; o.beginPath(); o.ellipse(x, y, TR, TR * .82, 0, 0, 7); o.fill();
+    o.strokeStyle = c ? '#120808' : '#7a5e3c'; o.lineWidth = 3; o.stroke();
+    if (c) { // סדקים קטנים במשבצת
+      o.strokeStyle = 'rgba(0,0,0,.6)'; o.lineWidth = 3;
+      o.beginPath(); o.moveTo(x - 14, y - 6); o.lineTo(x - 3, y + 1); o.lineTo(x + 4, y - 8); o.lineTo(x + 15, y + 4); o.stroke();
+    }
+  }
+  // מחנות
+  // מחנה בסיס
+  drawTent(o, BASE.x + 10, BASE.y - 58, 1.05, '#3f9de0');
+  o.fillStyle = '#6b4a2a'; o.beginPath(); o.ellipse(BASE.x - 72, BASE.y - 22, 22, 7, 0, 0, 7); o.fill();
+  layerUnder = cu; layerOver = null;
+}
+function CRACKS_RAW() { return CRACK_PTS; }
+function palm(u, x, y, s, f) {
+  u.save(); u.translate(x, y); u.scale(s * f, s);
+  u.strokeStyle = '#6b4a2a'; u.lineWidth = 14; u.lineCap = 'round';
+  u.beginPath(); u.moveTo(0, 0); u.quadraticCurveTo(14, -90, 34, -170); u.stroke();
+  u.strokeStyle = 'rgba(0,0,0,.25)'; u.lineWidth = 3;
+  for (let k = 1; k < 8; k++) { const t = k / 8, px = 14 * 2 * t * (1 - t) + 34 * t * t, py = -90 * 2 * t * (1 - t) - 170 * t * t; u.beginPath(); u.moveTo(px - 7, py); u.lineTo(px + 7, py + 3); u.stroke(); }
+  const fr = [[-1.2, 95], [-.5, 105], [.15, 100], [.8, 90], [2.4, 80], [3.1, 85]];
+  for (const [a, len] of fr) {
+    u.save(); u.translate(34, -170); u.rotate(a);
+    u.fillStyle = '#2f9a44'; u.beginPath(); u.moveTo(0, 0); u.quadraticCurveTo(len * .5, -26, len, 8); u.quadraticCurveTo(len * .5, -4, 0, 0); u.fill();
+    u.strokeStyle = '#1f6a30'; u.lineWidth = 2; u.beginPath(); u.moveTo(0, 0); u.quadraticCurveTo(len * .5, -14, len, 8); u.stroke();
+    u.restore();
+  }
+  u.fillStyle = '#5a3a1c'; for (const [cx, cy] of [[28, -164], [38, -162], [33, -156]]) { u.beginPath(); u.arc(cx, cy, 6, 0, 7); u.fill(); }
+  u.restore();
+}
+function drawTent(o, x, y, s, col) {
+  o.save(); o.translate(x, y); o.scale(s, s);
+  o.fillStyle = 'rgba(0,0,0,.3)'; o.beginPath(); o.ellipse(0, 4, 44, 10, 0, 0, 7); o.fill();
+  o.fillStyle = col; o.beginPath(); o.moveTo(-40, 2); o.lineTo(0, -52); o.lineTo(40, 2); o.closePath(); o.fill();
+  o.fillStyle = shade(col, -.35); o.beginPath(); o.moveTo(0, -52); o.lineTo(-10, 2); o.lineTo(10, 2); o.closePath(); o.fill();
+  o.fillStyle = '#2a170c'; o.beginPath(); o.moveTo(-9, 2); o.lineTo(0, -26); o.lineTo(9, 2); o.fill();
+  o.strokeStyle = '#5a3a1c'; o.lineWidth = 3; o.beginPath(); o.moveTo(0, -52); o.lineTo(0, -70); o.stroke();
+  o.fillStyle = '#ffd23f'; o.beginPath(); o.moveTo(0, -70); o.lineTo(18, -64); o.lineTo(0, -58); o.fill();
+  o.restore();
+}
+
+/* ---------------- ציור דמויות ---------------- */
+// ילדים חוקרים: פנים בצבע עור, בגדים בצבע השחקן, כובע לפי הדמות
+const KID = { hat: ['#f4c7a0', '#6b3f1f'], astro: ['#dca276', '#2a1a12'], knight: ['#f6d2b4', '#c8862e'], dino: ['#b97c52', '#2a1a12'], ninja: ['#eebf92', '#1c1414'], wizard: ['#8a5a3c', '#1c1414'] };
+function drawExplorer(c, type, col, o = {}) {
+  const t = now() / 1000;
+  const blink = o.blink != null ? o.blink : ((t * 1.3 + (o.seed || 0)) % 4 < .12);
+  const dark = shade(col, -.35), light = shade(col, .35);
+  const ch = (o.charred || 0) * .85; // שרוף כמו בסרט מצויר: מפוחם, ורק העיניים הלבנות בולטות
+  const body = ch ? mixHex(col, '#2e2826', ch) : col;
+  const kid = KID[type] || KID.hat, skin = ch ? mixHex(kid[0], '#2e2826', ch * .92) : kid[0], skinD = shade(kid[0], -.32), hair = kid[1];
+  c.save();
+  if (o.flipX) c.scale(-1, 1);
+  const sq = o.squash || 0;
+  c.scale(1 + sq * .15, 1 - sq * .15);
+  // צל
+  if (!o.noShadow) { c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(0, 0, 20, 6, 0, 0, 7); c.fill(); }
+  // זנב דינוזאור
+  if (type === 'dino') { c.fillStyle = body; c.beginPath(); c.moveTo(-10, -12); c.quadraticCurveTo(-34, -10, -36, -22); c.quadraticCurveTo(-22, -20, -8, -22); c.fill(); }
+  // מגפיים
+  c.fillStyle = ch ? '#222' : '#5a3a1e';
+  c.beginPath(); c.ellipse(-8, -3, 7.5, 4.8, 0, 0, 7); c.ellipse(8, -3, 7.5, 4.8, 0, 0, 7); c.fill();
+  // גוף
+  c.fillStyle = body; c.strokeStyle = dark; c.lineWidth = 2.5;
+  c.beginPath(); c.ellipse(0, -18, 15, 15, 0, 0, 7); c.fill(); c.stroke();
+  c.fillStyle = ch ? 'rgba(80,80,80,.4)' : rgba('#ffffff', .22); c.beginPath(); c.ellipse(-3, -22, 6, 7, 0, 0, 7); c.fill();
+  // רצועות התיק + חגורה
+  c.strokeStyle = ch ? '#333' : '#6b4320'; c.lineWidth = 3.2;
+  c.beginPath(); c.moveTo(-8, -32); c.lineTo(-6, -8); c.moveTo(8, -32); c.lineTo(6, -8); c.stroke();
+  c.fillStyle = ch ? '#333' : '#4a2e14'; c.fillRect(-14, -12, 28, 3.5);
+  c.fillStyle = ch ? '#555' : '#ffd23f'; c.fillRect(-2.5, -12.5, 5, 4.5);
+  // ידיים: שרוול בצבע השחקן וכף יד בצבע עור
+  const wave = o.arms || 0;
+  for (const s of [-1, 1]) {
+    const ang = s * (.5 + wave), cx = 15 * s, cy = -20 - wave * 8;
+    c.fillStyle = body; c.strokeStyle = dark; c.lineWidth = 2.5;
+    c.beginPath(); c.ellipse(cx, cy, 4.8, 7, ang, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = skin; c.strokeStyle = skinD; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(cx - 7.5 * Math.sin(ang), cy + 7.5 * Math.cos(ang), 3.6, 0, 7); c.fill(); c.stroke();
+  }
+  // חליפת כבאי (הגנה)
+  if (o.helmetSuit) { c.fillStyle = '#ffcc00'; c.fillRect(-15, -22, 30, 4); c.fillRect(-15, -14, 30, 4); }
+  // ראש
+  const hx = o.headX || 0;
+  c.translate(hx, 0);
+  if (type === 'dino') { // תחפושת דינוזאור: ברדס בצבע השחקן עם קוצים, הפנים מציצות
+    c.fillStyle = ch ? '#333' : dark;
+    for (let k = 0; k < 5; k++) { const a = -2.75 + k * .42; c.beginPath(); c.moveTo(Math.cos(a) * 19, -46 + Math.sin(a) * 19); c.lineTo(Math.cos(a + .1) * 29, -46 + Math.sin(a + .1) * 29); c.lineTo(Math.cos(a + .32) * 19, -46 + Math.sin(a + .32) * 19); c.fill(); }
+    c.fillStyle = body; c.strokeStyle = dark; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(0, -47, 21, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; for (const x of [-9, -3, 3, 9]) { c.beginPath(); c.moveTo(x - 2.5, -60); c.lineTo(x, -55.5); c.lineTo(x + 2.5, -60); c.fill(); }
+    c.fillStyle = skin; c.strokeStyle = skinD; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(0, -44, 15, 14, 0, 0, 7); c.fill(); c.stroke();
+  } else {
+    // שיער מאחור
+    c.fillStyle = hair; c.beginPath(); c.arc(0, -48, 19.5, Math.PI * .95, Math.PI * 2.05); c.fill();
+    c.fillStyle = skin; c.strokeStyle = skinD; c.lineWidth = 2.2;
+    c.beginPath(); c.arc(0, -46, 17.5, 0, 7); c.fill(); c.stroke();
+    // אוזניים
+    c.beginPath(); c.arc(-17.5, -45, 3.6, 0, 7); c.arc(17.5, -45, 3.6, 0, 7); c.fill();
+    // פוני
+    c.fillStyle = hair; c.beginPath(); c.moveTo(-17, -50); c.quadraticCurveTo(-12, -66, 4, -63); c.quadraticCurveTo(14, -62, 17.5, -50);
+    c.quadraticCurveTo(10, -57, 3, -55); c.quadraticCurveTo(-4, -58, -8, -54); c.quadraticCurveTo(-13, -55, -17, -50); c.fill();
+  }
+  // לחיים
+  if (!ch) { c.fillStyle = 'rgba(255,120,140,.45)'; c.beginPath(); c.arc(-11, -39, 4, 0, 7); c.arc(11, -39, 4, 0, 7); c.fill(); }
+  // עיניים
+  const ey = -48, lookX = o.lookX || 0, lookY = o.lookY || 0;
+  const scared = o.scared || 0, giggle = o.giggle;
+  if (giggle || o.happyEyes) {
+    c.strokeStyle = '#1a1010'; c.lineWidth = 2.8; c.lineCap = 'round';
+    c.beginPath(); c.arc(-6.5, ey + 2, 4, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+    c.beginPath(); c.arc(6.5, ey + 2, 4, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+  } else if (blink && !scared) {
+    c.strokeStyle = '#1a1010'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-10, ey); c.lineTo(-3, ey); c.moveTo(3, ey); c.lineTo(10, ey); c.stroke();
+  } else {
+    const er = 5.6 + scared * 1.6;
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(-6.5, ey, er, 0, 7); c.arc(6.5, ey, er, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1; c.stroke();
+    const pr = scared ? 2.2 : 3.1;
+    c.fillStyle = '#1a1010'; c.beginPath(); c.arc(-6.5 + lookX * 2, ey + lookY * 2, pr, 0, 7); c.arc(6.5 + lookX * 2, ey + lookY * 2, pr, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(-5.5 + lookX * 2, ey - 1.3, 1.1, 0, 7); c.arc(7.5 + lookX * 2, ey - 1.3, 1.1, 0, 7); c.fill();
+  }
+  // פה
+  c.strokeStyle = '#3a1010'; c.lineWidth = 2.4; c.lineCap = 'round';
+  if (o.tongue) {
+    c.fillStyle = '#3a1010'; c.beginPath(); c.ellipse(0, -37, 5, 3.4, 0, 0, 7); c.fill();
+    c.fillStyle = '#ff5a7a'; c.beginPath(); c.ellipse(0, -32.5 + Math.sin(t * 20) * .6, 4, 5.5, 0, 0, 7); c.fill();
+  } else if (scared > .3 || o.cough) {
+    c.fillStyle = '#3a1010'; c.beginPath(); c.ellipse(0, -36.5, 3.5, 4.5 * (o.cough ? (.6 + Math.abs(Math.sin(t * 14)) * .6) : 1), 0, 0, 7); c.fill();
+  } else if (giggle || o.happy) {
+    c.fillStyle = '#3a1010'; c.beginPath(); c.arc(0, -39, 6, .1, Math.PI - .1); c.closePath(); c.fill();
+    c.fillStyle = '#ff7a8a'; c.beginPath(); c.arc(0, -36, 3, 0, Math.PI); c.fill();
+  } else {
+    c.beginPath(); c.arc(0, -40, 4.5, .35, Math.PI - .35); c.stroke();
+  }
+  // שיער מקורזל מהפיח (כמו בסרט מצויר) והכובע קופץ למעלה
+  const fz = o.charred || 0;
+  if (fz > .05 && type !== 'astro') {
+    c.fillStyle = '#231d1b';
+    for (let k = 0; k < 7; k++) { const a = Math.PI * (1.05 + k * .15); c.beginPath(); c.arc(Math.cos(a) * 17, -48 + Math.sin(a) * 17, 6.5 * fz, 0, 7); c.fill(); }
+    // גחלים קטנות מהבהבות בשיער
+    for (let k = 0; k < 4; k++) { const a = Math.PI * (1.15 + k * .25), fl = .5 + .5 * Math.sin(t * 9 + k * 2); c.fillStyle = rgba(k % 2 ? '#ffb020' : '#ff6a1a', fz * fl); c.beginPath(); c.arc(Math.cos(a) * 19, -48 + Math.sin(a) * 19, 2.2, 0, 7); c.fill(); }
+  }
+  c.save(); c.translate(0, -12 * fz);
+  // אביזרים
+  const hatCol = null;
+  if (type === 'hat') {
+    c.fillStyle = hatCol || '#d7b072'; c.strokeStyle = '#7a5a2a'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(0, -59, 25, 6, 0, 0, 7); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(0, -63, 14, 10, 0, Math.PI, 0); c.fill(); c.stroke();
+    c.fillStyle = hatCol || '#8a3b16'; c.fillRect(-14, -62, 28, 4);
+  } else if (type === 'astro') {
+    c.fillStyle = 'rgba(190,230,255,.22)'; c.strokeStyle = ch ? '#444' : '#f4f8ff'; c.lineWidth = 3;
+    c.beginPath(); c.arc(0, -46, 24, 0, 7); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 3; c.beginPath(); c.arc(0, -46, 18, -2.6, -1.9); c.stroke();
+    c.strokeStyle = '#ccd'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -70); c.lineTo(0, -80); c.stroke();
+    c.fillStyle = '#ff4d4d'; c.beginPath(); c.arc(0, -82, 4, 0, 7); c.fill();
+  } else if (type === 'knight') {
+    c.fillStyle = hatCol || '#c9ced8'; c.strokeStyle = '#6b7280'; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, -50, 19.5, Math.PI * 1.02, Math.PI * 1.98); c.lineTo(19, -50); c.lineTo(-19, -50); c.fill(); c.stroke();
+    c.fillStyle = hatCol || '#ff4d6d';
+    c.beginPath(); c.moveTo(0, -68); c.quadraticCurveTo(-18, -88, -24, -72); c.quadraticCurveTo(-12, -78, 0, -66); c.fill();
+  } else if (type === 'ninja') {
+    c.fillStyle = hatCol || '#1f1b2e'; c.fillRect(-18.5, -59, 37, 7);
+    const fl = Math.sin(t * 8) * 4;
+    c.beginPath(); c.moveTo(-17, -57); c.quadraticCurveTo(-30, -60 + fl, -38, -52 + fl); c.lineTo(-34, -48 + fl); c.quadraticCurveTo(-26, -54, -17, -53); c.fill();
+    c.fillStyle = '#ff4d4d'; c.beginPath(); c.arc(0, -55.5, 2.6, 0, 7); c.fill();
+  } else if (type === 'wizard') {
+    c.fillStyle = hatCol || '#3b2a8f'; c.strokeStyle = '#1e1450'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(0, -60, 24, 6, 0, 0, 7); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-15, -61); c.quadraticCurveTo(2, -78, 6, -98); c.quadraticCurveTo(10, -80, 15, -61); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ffd23f';
+    star(c, -2, -72, 4); star(c, 7, -84, 3);
+  }
+  c.restore();
+  // כוכבים מסתובבים מעל הראש
+  if (o.dizzy) { c.fillStyle = '#ffd23f'; for (let k = 0; k < 3; k++) { const a = t * 5 + k * 2.09; star(c, Math.cos(a) * 20, (type === 'wizard' ? -104 : type === 'astro' ? -94 : type === 'knight' ? -86 : -80) + Math.sin(a) * 5, 5); } }
+  if (o.helmetSuit) { // קסדת כבאי
+    c.fillStyle = '#ffcc00'; c.strokeStyle = '#a66b00'; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, -55, 20, Math.PI, 0); c.lineTo(26, -54); c.lineTo(-26, -54); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#e0352b'; c.beginPath(); c.ellipse(0, -66, 6, 5, 0, 0, 7); c.fill();
+  }
+  if (o.crown) {
+    c.fillStyle = '#ffd23f'; c.strokeStyle = '#b07a00'; c.lineWidth = 2;
+    const yy = type === 'wizard' ? -98 : type === 'astro' ? -86 : -66;
+    c.beginPath(); c.moveTo(-14, yy); c.lineTo(-14, yy - 14); c.lineTo(-7, yy - 6); c.lineTo(0, yy - 18); c.lineTo(7, yy - 6); c.lineTo(14, yy - 14); c.lineTo(14, yy); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ff3b6b'; c.beginPath(); c.arc(0, yy - 4, 2.5, 0, 7); c.fill();
+  }
+  c.restore();
+  // שיער מעשן
+  if (o.smoke > 0) {
+    c.save(); c.globalAlpha = o.smoke * .8; c.strokeStyle = '#8b8b8b'; c.lineWidth = 3.5; c.lineCap = 'round';
+    for (let k = -1; k <= 1; k++) {
+      c.beginPath(); const bx = k * 11, by = type === 'wizard' ? -100 : type === 'astro' ? -88 : -74;
+      for (let s = 0; s < 6; s++) { const yy = by - s * 6, xx = bx + Math.sin(t * 6 + s + k) * 4; s ? c.lineTo(xx, yy) : c.moveTo(xx, yy); }
+      c.stroke();
+    }
+    c.restore();
+  }
+}
+function star(c, x, y, r) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  c.closePath(); c.fill();
+}
+function portrait(canvas, type, col, opts = {}) {
+  const r = canvas.getBoundingClientRect(); const d = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(40, r.width || 80), h = Math.max(40, r.height || 80);
+  if (canvas.width !== Math.round(w * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+  const c = canvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+  const s = Math.min(canvas.width, canvas.height) / (type === 'wizard' || type === 'astro' ? 112 : 100);
+  c.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height * .9);
+  drawExplorer(c, type, col, Object.assign({ noShadow: false }, opts));
+}
+
+/* ---------------- ספרייטים רכים (מצוירים פעם אחת) ---------------- */
+const SPR = {};
+function makeSprite(col, inner = .0) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, col); gr.addColorStop(Math.max(.05, inner), col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
+}
+function spriteFor(col, inner) { const k = col + inner; return SPR[k] || (SPR[k] = makeSprite(col, inner)); }
+// צבע לבה לפי "טמפרטורה" (1 = רותחת לבנה, 0 = מתקררת כהה)
+const LAVA_T = ['#5a1a0a', '#b8280a', '#ff5a10', '#ffa020', '#ffe070', '#fff8d8'];
+function lavaSprite(temp) { return spriteFor(LAVA_T[Math.max(0, Math.min(5, Math.round(temp * 5)))], .25); }
+function glowAt(c, x, y, r, col, a) { c.globalAlpha = a; c.drawImage(spriteFor(col, 0), x - r, y - r, r * 2, r * 2); }
+
+/* ---------------- חלקיקים ---------------- */
+function emit(n, f) { if (REDUCED) n = Math.ceil(n / 3); else if (G.lite && n > 1) n = Math.ceil(n / 2); for (let i = 0; i < n && P.length < 260; i++) P.push(f(i)); }
+function updParticles(dt) {
+  for (const p of P) {
+    p.life -= dt; p.vy += (p.g || 0) * dt; p.vx *= p.drag || 1; p.vy *= p.drag || 1;
+    p.x += p.vx * dt; p.y += p.vy * dt; if (p.spin) p.rot = (p.rot || 0) + p.spin * dt;
+  }
+  P = P.filter(p => p.life > 0);
+}
+function drawParticles(c) {
+  for (const p of P) {
+    const a = clamp(p.life / p.max, 0, 1);
+    if (p.t === 'smoke') {
+      const r = p.s * (2 - a) * 1.3; c.globalAlpha = a * (p.a || .5) * 1.15; c.drawImage(spriteFor(p.c, .35), p.x - r, p.y - r, r * 2, r * 2);
+    } else if (p.t === 'lava') { // גוש לבה זוהר שמתקרר תוך כדי תעופה
+      const temp = a, r = p.s * (.55 + a * .45);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = .55 * a; c.drawImage(spriteFor(LAVA_T[3], 0), p.x - r * 2.6, p.y - r * 2.6, r * 5.2, r * 5.2);
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 1; c.drawImage(lavaSprite(temp), p.x - r, p.y - r, r * 2, r * 2);
+      if (p.trail && Math.random() < .35 && P.length < 250) P.push({ t: 'smoke', x: p.x, y: p.y, vx: 0, vy: -12, life: .9, max: .9, s: r * .8, c: '#3a2a2a', a: .35 });
+    } else if (p.t === 'spark') {
+      c.globalAlpha = a; c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.s * a + .5, 0, 7); c.fill();
+    } else if (p.t === 'confetti') {
+      c.globalAlpha = Math.min(1, a * 2); c.fillStyle = p.c; c.save(); c.translate(p.x, p.y); c.rotate(p.rot || 0); c.fillRect(-p.s, -p.s * .5, p.s * 2, p.s); c.restore();
+    } else if (p.t === 'rock') {
+      c.globalAlpha = Math.min(1, a * 3); c.fillStyle = '#241a1e'; c.beginPath(); c.arc(p.x, p.y, p.s, 0, 7); c.fill();
+    } else if (p.t === 'water') {
+      c.globalAlpha = a; c.fillStyle = p.c || '#9fe8ff'; c.beginPath(); c.arc(p.x, p.y, p.s, 0, 7); c.fill();
+    } else if (p.t === 'starp') {
+      c.globalAlpha = a; c.fillStyle = p.c; star(c, p.x, p.y, p.s);
+    } else if (p.t === 'bomb') {
+      c.globalAlpha = 1; const gl = c.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.s * 2.2);
+      gl.addColorStop(0, '#fff6c0'); gl.addColorStop(.4, p.c); gl.addColorStop(1, 'rgba(255,80,0,0)');
+      c.fillStyle = gl; c.beginPath(); c.arc(p.x, p.y, p.s * 2.2, 0, 7); c.fill();
+      if (Math.random() < .6) P.push({ t: 'smoke', x: p.x, y: p.y, vx: 0, vy: -10, life: .8, max: .8, s: p.s * .7, c: '#4a3a3a', a: .5 });
+    } else if (p.t === 'ring') {
+      const k = 1 - a; c.globalAlpha = a * .9; c.strokeStyle = '#ece6e4'; c.lineWidth = p.s < 10 ? 2 + 3 * a : 14 * a + 4;
+      c.beginPath(); c.ellipse(p.x, p.y, p.s + k * 60, (p.s + k * 60) * (p.rr || .35), 0, 0, 7); c.stroke();
+    } else if (p.t === 'z') {
+      c.globalAlpha = a * .9; c.fillStyle = '#fff'; c.font = `900 ${p.s}px Rubik, sans-serif`; c.fillText('z', p.x, p.y);
+    }
+  }
+  c.globalAlpha = 1;
+}
+
+/* ---------------- ציור העולם ---------------- */
+const clouds = Array.from({ length: 7 }, (_, i) => ({ x: i * 260 + rand(0, 120), y: rand(40, 260), s: rand(.6, 1.3), v: rand(4, 10) }));
+const birds = Array.from({ length: 6 }, (_, i) => ({ x: 200 + i * 40 + rand(-20, 20), y: 120 + rand(-30, 30), ph: rand(0, 6), fleeing: 0 }));
+let birdHome = 1, lastT = now(), gemSpin = 0;
+
+function skyColors() {
+  const d = clamp(G.sky, 0, G.gentle ? .3 : 1);
+  return [mixHex('#58b4ff', '#2a0b2e', d), mixHex('#ffd6a0', '#c4321a', d), d];
+}
+let fpsProbe = null;
+function frame(ts) {
+  const t = ts || now(), dt = clamp((t - lastT) / 1000, 0, .05); // זמן התמונה של הדפדפן — תנועה אחידה יותר
+  G.frames = (G.frames || 0) + 1;
+  if (fpsProbe) probeFps(t - lastT);
+  lastT = t;
+  runTweens(t);
+  updParticles(dt);
+  G.moodT = lerp(G.moodT, targetMood(), Math.min(1, dt * 3));
+  G.shake = Math.max(0, G.shake - dt * 3.5);
+  G.flash = Math.max(0, G.flash - dt * 1.8);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // שמיים
+  const dk = clamp(G.sky, 0, G.gentle ? .3 : 1);
+  const sh = Math.min(G.shake, .6), sx = (sh && !REDUCED ? Math.sin(t / 28) * sh * 4 : 0) * S, sy = (sh && !REDUCED ? Math.cos(t / 33) * sh * 3 : 0) * S;
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * (OX + sx), DPR * (OY + sy));
+  if (layerUnder) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layerUnder, sx * DPR, sy * DPR); ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * (OX + sx), DPR * (OY + sy)); }
+  if (dk > .03) { // השמיים מחשיכים ומאדימים
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const dg = ctx.createLinearGradient(0, 0, 0, H); dg.addColorStop(0, `rgba(30,6,40,${dk * .75})`); dg.addColorStop(.7, `rgba(150,30,10,${dk * .45})`); dg.addColorStop(1, `rgba(60,10,10,${dk * .3})`);
+    ctx.fillStyle = dg; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * (OX + sx), DPR * (OY + sy));
+  }
+  // ציפורים
+  for (const b of birds) {
+    b.ph += dt * (b.fleeing ? 22 : 8);
+    if (b.fleeing) { b.x += dt * 420 * (b.x > 800 ? 1 : -1); b.y -= dt * 260; }
+    else { b.x += dt * 28; if (b.x > 1750) b.x = -80; b.y += Math.sin(b.ph * .2) * dt * 8; }
+    if (b.y < -100 && b.fleeing && G.moodT < .3) { b.fleeing = 0; b.x = -60 - rand(0, 200); b.y = 120 + rand(-30, 30); }
+    const fl = Math.sin(b.ph) * 7;
+    ctx.strokeStyle = '#2a1a22'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(b.x - 12, b.y - fl); ctx.quadraticCurveTo(b.x - 5, b.y - 4, b.x, b.y); ctx.quadraticCurveTo(b.x + 5, b.y - 4, b.x + 12, b.y - fl); ctx.stroke();
+  }
+  drawCrater(t);
+  drawCracks(t);
+  drawFace(t);
+  drawTileRims(t);
+  drawCrown(t);
+  drawHeatBadges();
+  drawMarkers(t);
+  drawExplorers(t);
+  drawDragon(t);
+  drawParticles(ctx);
+  drawFountain(t);
+  if (G.bolt) { ctx.save(); ctx.lineJoin = 'round'; for (const [w, col] of [[9, `rgba(170,190,255,${G.bolt.life * .35})`], [3, `rgba(255,255,255,${G.bolt.life})`]]) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); G.bolt.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); } ctx.restore(); }
+  if (G.lava && !G.lava.cool && !G.gentle) { ctx.save(); silPath(ctx); ctx.fillStyle = `rgba(255,90,20,${.10 + Math.sin(t / 120) * .03})`; ctx.fill(); ctx.restore(); }
+  if (G.shock) { ctx.strokeStyle = rgba(G.shock.col, G.shock.a * .8); ctx.lineWidth = 14 * G.shock.a + 2; ctx.beginPath(); ctx.ellipse(CRATER.x, CRATER.y, G.shock.r, G.shock.r * .45, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = rgba('#ffffff', G.shock.a * .6); ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(CRATER.x, CRATER.y, G.shock.r * .9, G.shock.r * .4, 0, 0, 7); ctx.stroke(); }
+  // הבזק
+  if (G.flash > 0) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = `rgba(255,200,120,${G.flash * (G.gentle ? .2 : .5)})`; ctx.fillRect(0, 0, W, H); }
+  ambient(dt);
+  hudTick();
+  requestAnimationFrame(frame);
+}
+// בדיקה אוטומטית בתחילת משחק: אם המחשב מתקשה — עוברים לבד למצב קל
+function startFpsProbe() { if (!G.lite && !G.liteChosen) fpsProbe = { ds: [], skip: 30 }; }
+function probeFps(d) {
+  if (fpsProbe.skip-- > 0) return;
+  fpsProbe.ds.push(d);
+  if (fpsProbe.ds.length < 90) return;
+  const s = fpsProbe.ds.sort((a, b) => a - b), med = s[s.length >> 1];
+  fpsProbe = null;
+  if (med > 24 && !G.lite) setLite(true, false);
+}
+function setLite(on, byUser) {
+  G.lite = on; if (byUser) G.liteChosen = true;
+  document.body.classList.toggle('lite', on);
+  const b = $('#tLite'); if (b) b.classList.toggle('on', on);
+  saveSettings(); layout();
+}
+function showToast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(showToast.t); showToast.t = setTimeout(() => { el.hidden = true; }, 3200);
+}
+function targetMood() {
+  if (G.mood != null && G.wakeEyes > 0) return G.wakeEyes;
+  const st = G.st; if (!st) return .05;
+  if (st.level === 2) { const mx = Math.max(...Object.values(st.heat)); return mx === 2 ? .62 : mx === 1 ? .3 : .05; }
+  return clamp(st.sinceEruption / 14, 0, .45);
+}
+let ambT = 0, snoreT = 0;
+function ambient(dt) {
+  ambT += dt;
+  const m = G.moodT;
+  // עשן מהלוע
+  if (Math.random() < dt * (2.2 + m * 6)) emit(1, () => ({ t: 'smoke', x: CRATER.x + rand(-80, 80), y: CRATER.y - 5, vx: rand(-8, 8) + 6, vy: rand(-40, -25), life: 5, max: 5, s: rand(18, 30), c: mixHex('#d8d0d0', '#3a2a2a', m), a: .45, drag: .995 }));
+  if (Math.random() < dt * (1 + m * 10)) emit(1, () => ({ t: 'spark', x: CRATER.x + rand(-60, 60), y: CRATER.y, vx: rand(-20, 20), vy: rand(-90, -40), g: 30, life: 1.6, max: 1.6, s: rand(1.5, 3), c: pick(['#ffb03a', '#ff6a1a', '#ffd23f']) }));
+  // נחירות
+  if (m < .2 && G.phase !== 'busy') {
+    snoreT += dt;
+    if (snoreT > 3.2 && !G.faceFx) { snoreT = 0; if (G.st) AU.snore(); emit(1, () => ({ t: 'z', x: FACE.mx + 20, y: FACE.my - 10, vx: 14, vy: -22, life: 2.6, max: 2.6, s: 26 })); }
+  }
+  // עשן בסדקים חמים (רמה 2)
+  if (G.st && G.st.level === 2) for (const c of VE.COLORS) {
+    const h = G.st.heat[c]; if (!h) continue;
+    if (Math.random() < dt * h * 2.2) {
+      const cr = CRACKS[c], p = cr.pts[Math.floor(rand(.15, 1) * (cr.pts.length - 1))];
+      emit(1, () => ({ t: 'smoke', x: p[0], y: p[1], vx: rand(-5, 5), vy: rand(-30, -18), life: 2.2, max: 2.2, s: 9 + h * 4, c: h === 2 ? '#6a4a4a' : '#bfb5b0', a: .4 }));
+      if (h === 2 && Math.random() < .5) emit(1, () => ({ t: 'spark', x: p[0], y: p[1], vx: rand(-15, 15), vy: rand(-60, -30), g: 60, life: .9, max: .9, s: 2, c: CRACK[c] }));
+    }
+  }
+}
+function drawCrater(t) {
+  const m = G.moodT, E = G.eru || {}, lv = E.level || 0;
+  const cx = CRATER.x, cy = CRATER.y - lv * 6;
+  // הילה
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.save(); ctx.translate(CRATER.x, CRATER.y - 20); ctx.scale(1.6, .75);
+  glowAt(ctx, 0, 0, 120 + lv * 50, '#ff6a18', .28 + m * .2 + lv * .25 + Math.sin(t / 400) * .04);
+  ctx.restore(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  // פני הלבה בתוך הלוע — עולים ומבעבעים לפני התפרצות
+  ctx.save(); ctx.beginPath(); ctx.ellipse(CRATER.x, CRATER.y, CRATER.rx - 6, CRATER.ry - 3, 0, 0, 7); ctx.clip();
+  ctx.fillStyle = rgba('#ff5a1a', .4 + m * .35 + lv * .25); ctx.fillRect(CRATER.x - CRATER.rx, CRATER.y - CRATER.ry, CRATER.rx * 2, CRATER.ry * 2);
+  ctx.fillStyle = rgba('#ffd23f', .45 + m * .4 + lv * .15); ctx.beginPath(); ctx.ellipse(cx, cy + 3, CRATER.rx * (.5 + lv * .3), CRATER.ry * (.45 + lv * .3), 0, 0, 7); ctx.fill();
+  const nb = 2 + Math.round(lv * 5);
+  for (let k = 0; k < nb; k++) { // בועות שמתנפחות ומתפוצצות
+    const ph = ((t / (700 - lv * 300)) + k * .37) % 1, bx = cx + Math.sin(k * 2.3 + Math.floor(t / 900 + k)) * CRATER.rx * .6, by = cy + Math.cos(k * 1.7) * CRATER.ry * .3;
+    const r = 4 + ph * (8 + lv * 10);
+    ctx.fillStyle = rgba('#fff1a8', .7 * (1 - ph)); ctx.beginPath(); ctx.arc(bx, by, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = rgba('#ff8a1a', .8 * (1 - ph)); ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.restore();
+  // לבה גולשת מעל שפת הלוע לכיוון הנהר
+  if (E.spill) {
+    const c0 = CRACKS[E.spill.color].pts[0], p = E.spill.p;
+    ctx.fillStyle = rgba(CRACK[E.spill.color], .9); ctx.strokeStyle = 'rgba(255,240,180,.85)'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(lerp(CRATER.x, c0[0], .7), lerp(CRATER.y, c0[1], .7), 26 * p + 6, 12 * p + 4, 0, 0, 7); ctx.fill(); ctx.stroke();
+  }
+}
+function drawFountain(t) {
+  const E = G.eru || {}, F = E.fountain;
+  if (!F) return;
+  // זוהר חם מעל הלוע, מהבהב
+  const fl = .85 + Math.sin(t / 47) * .08 + Math.sin(t / 113) * .07;
+  ctx.globalCompositeOperation = 'lighter';
+  glowAt(ctx, CRATER.x, CRATER.y - 30, 170 * F.a * fl, '#ff7a20', .55 * F.a);
+  glowAt(ctx, CRATER.x, CRATER.y - 10, 80 * F.a * fl, '#ffe070', .7 * F.a);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+}
+function crackStroke(c, from, to, w, col) {
+  const cr = CRACKS[c];
+  ctx.beginPath(); let started = false;
+  for (let i = 0; i < cr.pts.length; i++) {
+    const d = cr.cum[i] / cr.len; if (d < from) continue; if (d > to) break;
+    const p = cr.pts[i], x = p[0] + cr.jag[i] * .6;
+    started ? ctx.lineTo(x, p[1]) : (ctx.moveTo(x, p[1]), started = true);
+  }
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+}
+function drawCracks(t) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const lv2 = G.st && G.st.level === 2;
+  for (const c of VE.COLORS) {
+    const h = lv2 ? G.st.heat[c] : 0;
+    const pulse = .5 + .5 * Math.sin(t / (h === 2 ? 180 : 500) + c.length);
+    if (lv2) crackStroke(c, 0, 1, 26 + h * 4, rgba(HEATC[h], .22 + pulse * .12 + h * .08));
+  }
+  // לבה זורמת
+  const L = G.lava;
+  if (L) {
+    const head = L.p, cool = L.cool || 0;
+    const col = CRACK[L.color];
+    crackStroke(L.color, 0, head, 34, rgba(col, .35 * (1 - cool)));
+    crackStroke(L.color, 0, head, 20, mixHex('#fff1a8', col, .35 + cool * .65));
+    crackStroke(L.color, 0, head, 8, rgba('#ffffff', .8 * (1 - cool)));
+    if (!cool) { // גלים זוהרים שזורמים במורד הנהר
+      const cr = CRACKS[L.color], tt = now() / 1000;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 14; k++) {
+        const f = ((tt * .35 + k / 14) % 1) * head; let i = cr.cum.findIndex(v => v / cr.len >= f); if (i < 0) i = cr.pts.length - 1;
+        const p = cr.pts[i]; glowAt(ctx, p[0], p[1], 22, '#ffe070', .5);
+      }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+    // ראש הזרם
+    if (head < 1 && !cool) {
+      const cr = CRACKS[L.color]; let i = cr.cum.findIndex(v => v / cr.len >= head); if (i < 0) i = cr.pts.length - 1;
+      const p = cr.pts[i];
+      if (Math.random() < .5) emit(1, () => ({ t: 'lava', x: p[0], y: p[1], vx: rand(-70, 70), vy: rand(-140, -50), g: 500, life: .6, max: .8, s: rand(5, 8) }));
+      ctx.globalCompositeOperation = 'lighter'; glowAt(ctx, p[0], p[1], 46, '#ffb030', .8); glowAt(ctx, p[0], p[1], 20, '#fff8d8', .9); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+  }
+}
+function drawFace(t) {
+  if (G.faceFx) { drawFaceFx(); return; }
+  const m = G.moodT, gentle = G.gentle;
+  const FX = G.faceFx, fxT = FX ? (now() - FX.t0) / 1000 : 0;
+  let open = clamp((m - .12) / .5, 0, 1);
+  if (FX) open = FX.kind === 'sneeze' && fxT < .7 ? 0 : 1; // מתעורר לרגע מהלחיצה
+  const angry = gentle ? 0 : clamp((m - .5) / .35, 0, 1);
+  const { lx, rx, ey, mx, my } = FACE;
+  const look = G.lookAt ? clamp((G.lookAt[0] - (lx + rx) / 2) / 400, -1, 1) : Math.sin(t / 1500) * .3;
+  const lookY = G.lookAt ? clamp((G.lookAt[1] - ey) / 400, -1, 1) : 0;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const [x, side] of [[lx, -1], [rx, 1]]) {
+    let o = side < 0 ? clamp(open * 1.6, 0, 1) : clamp(open * 1.6 - .5, 0, 1); // עין אחת נפתחת קודם
+    if (FX) o = (FX.kind === 'wink' && side > 0 && fxT > .15 && fxT < .9) ? 0 : (FX.kind === 'sneeze' && fxT < .7 ? 0 : 1);
+    const tilt = (angry * 5 + 2) * side; // צד פנימי נמוך יותר — מבט מאיים
+    // ארובה מגולפת בסלע
+    ctx.fillStyle = '#0b0507';
+    ctx.beginPath(); ctx.moveTo(x - 32, ey + 4 - tilt * .3); ctx.quadraticCurveTo(x, ey - 26 + tilt * .2, x + 32, ey + 4 + tilt * .3);
+    ctx.quadraticCurveTo(x, ey + 30, x - 32, ey + 4 - tilt * .3); ctx.fill();
+    if (o > .08) {
+      // עין בוערת
+      const h = 20 * o;
+      ctx.save(); ctx.beginPath(); ctx.ellipse(x, ey + 3, 25, h, 0, 0, 7); ctx.clip();
+      const gl = ctx.createRadialGradient(x + look * 8, ey + 3, 2, x, ey + 3, 26);
+      if (gentle) { gl.addColorStop(0, '#fff8ec'); gl.addColorStop(1, '#f2e2c8'); }
+      else { gl.addColorStop(0, '#fff6c0'); gl.addColorStop(.45, angry > .3 ? '#ffb000' : '#ffd86a'); gl.addColorStop(1, angry > .3 ? '#c4280a' : '#e8902a'); }
+      ctx.fillStyle = gl; ctx.fillRect(x - 26, ey - 22, 52, 50);
+      // אישון: עגול כשמנומנם, צר ומאיים כשכועס
+      const px = x + look * 9, py = ey + 3 + lookY * 6;
+      ctx.fillStyle = '#120404';
+      ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(px, py, 7, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.restore();
+      if (!gentle && angry > .2) { ctx.fillStyle = rgba('#ff7a1a', .18 * angry); ctx.beginPath(); ctx.ellipse(x, ey + 3, 46, 34, 0, 0, 7); ctx.fill(); }
+    } else {
+      // עין עצומה: עפעף סלע עם פס אש דק
+      ctx.strokeStyle = 'rgba(255,120,40,.55)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x - 20, ey + 6); ctx.quadraticCurveTo(x, ey + 14, x + 20, ey + 6); ctx.stroke();
+    }
+    // עפעף עליון סלעי
+    ctx.fillStyle = '#3d2e2c';
+    ctx.beginPath(); ctx.moveTo(x - 34, ey + 4 - tilt * .3); ctx.quadraticCurveTo(x, ey - 30 + tilt * .2, x + 34, ey + 4 + tilt * .3);
+    ctx.quadraticCurveTo(x, ey + 3 - 20 * o + 14 * (1 - o), x - 34, ey + 4 - tilt * .3); ctx.fill();
+    // גבה: רכס סלע עבה
+    const by = ey - 30 - open * 3;
+    ctx.fillStyle = '#2a1e1e';
+    ctx.beginPath(); ctx.moveTo(x - 40, by + 4 - tilt); ctx.lineTo(x + 40, by + 4 + tilt); ctx.lineTo(x + 36, by - 8 + tilt); ctx.lineTo(x - 38, by - 10 - tilt); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,190,.22)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 38, by - 10 - tilt); ctx.lineTo(x + 36, by - 8 + tilt); ctx.stroke();
+  }
+  // פה: מערה עם שיני סלע ולבה בפנים
+  let mo = clamp((m - .4) / .45, 0, 1); if (FX) mo = FX.kind === 'rings' ? .7 : FX.kind === 'sneeze' && fxT > .6 && fxT < 1 ? 1 : .15;
+  const w = 36 + mo * 8, hh = 5 + mo * 14;
+  ctx.fillStyle = '#0b0507';
+  ctx.beginPath(); ctx.moveTo(mx - w, my);
+  ctx.quadraticCurveTo(mx, my - hh * .8 - 4, mx + w, my); ctx.quadraticCurveTo(mx, my + hh * 1.2 + 4, mx - w, my); ctx.fill();
+  if (mo > .05) {
+    const lg = ctx.createLinearGradient(0, my - hh, 0, my + hh);
+    lg.addColorStop(0, 'rgba(255,90,20,0)'); lg.addColorStop(1, gentle ? 'rgba(255,170,120,.6)' : 'rgba(255,190,60,.95)');
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.ellipse(mx, my + hh * .4, w * .75, hh * .7, 0, 0, 7); ctx.fill();
+    if (!gentle) {
+      if (mo > .6 && Math.random() < .08) emit(1, () => ({ t: 'spark', x: mx + rand(-w * .5, w * .5), y: my + hh, vx: 0, vy: 30, g: 300, life: .8, max: .8, s: 4, c: '#ff9a2a' }));
+    }
+  } else { // סגור: סדק עם זוהר חלש, נושם
+    ctx.strokeStyle = 'rgba(255,110,30,.5)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(mx - w * .8, my); ctx.lineTo(mx - w * .3, my + 3); ctx.lineTo(mx, my - 1 + Math.sin(t / 500) * 2); ctx.lineTo(mx + w * .35, my + 3); ctx.lineTo(mx + w * .8, my); ctx.stroke();
+  }
+  ctx.restore();
+}
+// הבעות גדולות וברורות בזמן תגובה ללחיצה על הפרצוף
+function drawFaceFx() {
+  const FX = G.faceFx, T = (now() - FX.t0) / 1000, k = FX.kind, gentle = G.gentle;
+  const { lx, rx, ey, mx, my } = FACE, cx = (lx + rx) / 2, cy = (ey + my) / 2;
+  const b = Math.exp(-T * 6) * Math.sin(T * 32); // קפיצת "בוינג" מיידית
+  let sx = 1 + b * .14, sy = 1 - b * .14, rot = 0, dy = 0;
+  let eyes = 'open', mouth = 'smile';
+  if (k === 'sneeze') {
+    if (T < .55) { const q = T / .55; dy = -q * 16; sy *= 1 + q * .1; eyes = 'wide'; mouth = 'o'; }
+    else if (T < 1.1) { const q = clamp((T - .55) / .2, 0, 1); dy = -16 + q * 30; sx *= 1 + .12 * (1 - q); eyes = 'squeeze'; mouth = 'big'; }
+    else { dy = 14 * Math.max(0, 1 - (T - 1.1) / .3); eyes = 'open'; mouth = 'smile'; }
+  } else if (k === 'rings') { eyes = 'content'; mouth = 'pursed'; }
+  else { eyes = 'wink'; mouth = 'grin'; rot = Math.sin(T * 13) * .07 * Math.max(0, 1 - T / 1.5); }
+  const c = ctx; c.save(); c.translate(cx, cy + dy); c.rotate(rot); c.scale(sx, sy); c.translate(-cx, -cy);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const glowLine = (draw, w) => { c.strokeStyle = 'rgba(255,140,40,.45)'; c.lineWidth = w + 8; draw(); c.stroke(); c.strokeStyle = gentle ? '#fff0d8' : '#ffd060'; c.lineWidth = w; draw(); c.stroke(); };
+  // לחיים
+  if (k === 'rings') {
+    const pf = .8 + .2 * Math.abs(Math.sin(T * Math.PI / .48));
+    for (const s of [-1, 1]) { const x = s < 0 ? lx - 34 : rx + 34; c.fillStyle = '#7a5248'; c.beginPath(); c.arc(x, my - 18, 30 * pf, 0, 7); c.fill(); c.fillStyle = 'rgba(255,120,100,.35)'; c.beginPath(); c.arc(x, my - 14, 18 * pf, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,200,170,.25)'; c.lineWidth = 4; c.beginPath(); c.arc(x, my - 18, 30 * pf - 6, Math.PI * 1.1, Math.PI * 1.6); c.stroke(); }
+  }
+  if (k === 'wink' || (k === 'sneeze' && T > 1.1)) for (const s of [-1, 1]) { c.fillStyle = 'rgba(255,110,100,.6)'; c.beginPath(); c.ellipse(s < 0 ? lx - 24 : rx + 24, ey + 46, 24, 13, 0, 0, 7); c.fill(); }
+  for (const [x, side] of [[lx, -1], [rx, 1]]) {
+    // גבות
+    let by = ey - 40, tilt = 0;
+    if (eyes === 'wide') by -= 14; if (eyes === 'squeeze') { by += 4; tilt = 8 * side; } if (eyes === 'content' || eyes === 'wink') by -= 6;
+    c.fillStyle = '#2a1e1e'; c.beginPath(); c.moveTo(x - 38, by + 4 - tilt); c.lineTo(x + 38, by + 4 + tilt); c.lineTo(x + 34, by - 8 + tilt); c.lineTo(x - 36, by - 10 - tilt); c.closePath(); c.fill();
+    // עין
+    const closed = eyes === 'squeeze' || eyes === 'content' || (eyes === 'wink' && side > 0);
+    c.fillStyle = '#0b0507'; c.beginPath(); c.ellipse(x, ey + 3, 34, eyes === 'wide' ? 32 : 26, 0, 0, 7); c.fill();
+    if (!closed) {
+      const h = eyes === 'wide' ? 28 : 22, w = eyes === 'wide' ? 29 : 25;
+      const gl = c.createRadialGradient(x, ey + 3, 2, x, ey + 3, w);
+      if (gentle) { gl.addColorStop(0, '#fff8ec'); gl.addColorStop(1, '#f2e2c8'); } else { gl.addColorStop(0, '#fff6c0'); gl.addColorStop(.5, '#ffd86a'); gl.addColorStop(1, '#e8902a'); }
+      c.fillStyle = gl; c.beginPath(); c.ellipse(x, ey + 3, w, h, 0, 0, 7); c.fill();
+      c.fillStyle = '#120404'; c.beginPath(); c.arc(x, ey + (eyes === 'wide' ? -6 : 4), eyes === 'wide' ? 7 : 9, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(x + 6, ey - (eyes === 'wide' ? 10 : 1), 3.5, 0, 7); c.fill();
+    } else if (eyes === 'squeeze') { // > <
+      glowLine(() => { c.beginPath(); c.moveTo(x - 16 * side, ey - 12); c.lineTo(x + 14 * side, ey + 3); c.lineTo(x - 16 * side, ey + 18); }, 7);
+    } else { // ^ שמח / קריצה
+      glowLine(() => { c.beginPath(); c.moveTo(x - 20, ey + 12); c.quadraticCurveTo(x, ey - 18, x + 20, ey + 12); }, 7);
+    }
+  }
+  // פה
+  const lava = (x, y, rx2, ry2) => { const lg = c.createLinearGradient(0, y - ry2, 0, y + ry2); lg.addColorStop(0, 'rgba(255,90,20,0)'); lg.addColorStop(1, gentle ? 'rgba(255,170,120,.7)' : 'rgba(255,190,60,.95)'); c.fillStyle = lg; c.beginPath(); c.ellipse(x, y, rx2, ry2, 0, 0, 7); c.fill(); };
+  c.fillStyle = '#0b0507';
+  if (mouth === 'o') { const q = clamp(T / .55, 0, 1), r = 10 + q * 12; c.beginPath(); c.ellipse(mx, my, r, r * 1.2, 0, 0, 7); c.fill(); lava(mx, my + r * .4, r * .7, r * .6); }
+  else if (mouth === 'big') { c.beginPath(); c.ellipse(mx, my + 6, 50, 34, 0, 0, 7); c.fill(); lava(mx, my + 20, 36, 18); }
+  else if (mouth === 'pursed') { const p = 1 - .25 * Math.abs(Math.sin(T * Math.PI / .48)); c.strokeStyle = '#2a1e1e'; c.lineWidth = 10; c.beginPath(); c.arc(mx, my, 14 * p, 0, 7); c.fill(); c.stroke(); }
+  else if (mouth === 'grin') { c.beginPath(); c.moveTo(mx - 52, my - 10); c.quadraticCurveTo(mx, my + 2, mx + 52, my - 10); c.quadraticCurveTo(mx, my + 62, mx - 52, my - 10); c.fill(); c.fillStyle = gentle ? '#ff9a8a' : '#ff7a3a'; c.beginPath(); c.ellipse(mx, my + 26, 24, 10, 0, 0, 7); c.fill(); }
+  else { glowLine(() => { c.beginPath(); c.moveTo(mx - 34, my - 4); c.quadraticCurveTo(mx, my + 22, mx + 34, my - 4); }, 6); }
+  c.restore();
+}
+function drawTileRims(t) {
+  const lv2 = G.st && G.st.level === 2;
+  for (const j of B.ladders) {
+    const c = B.crack[j];
+    if (G.lava && G.lava.color === c && G.lava.p > .3) { // לבה מציפה את הסולם
+      const a = (1 - (G.lava.cool || 0));
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(TILE[j][0], TILE[j][1]); ctx.quadraticCurveTo(LADPOS[j].ctrl[0], LADPOS[j].ctrl[1], TILE[B.up[j]][0], TILE[B.up[j]][1]);
+      ctx.strokeStyle = rgba(CRACK[c], .55 * a); ctx.lineWidth = 46; ctx.stroke();
+      ctx.strokeStyle = rgba('#fff1a8', .8 * a); ctx.lineWidth = 16; ctx.setLineDash([14, 18]); ctx.lineDashOffset = -now() / 14; ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+      if (a > .5 && Math.random() < .5) { const q = pick(LADPOS[j]); emit(1, () => ({ t: 'spark', x: q[0] + rand(-15, 15), y: q[1], vx: rand(-40, 40), vy: rand(-140, -60), g: 260, life: .7, max: .7, s: 3, c: pick([CRACK[c], '#ffd23f']) })); }
+    }
+    LADPOS[j].forEach(([x, y], k) => {
+      const p = .5 + .5 * Math.sin(t / 260 + k);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(LADPOS[j].ang[k] + Math.PI / 2);
+      ctx.lineWidth = 5; ctx.strokeStyle = rgba(CRACK[c], .75 + p * .25);
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-36, -14, 72, 26, 8) : ctx.rect(-36, -14, 72, 26); ctx.stroke();
+      ctx.fillStyle = rgba(CRACK[c], .18 + p * .12); ctx.fill();
+      ctx.restore();
+      if (Math.random() < .01) emit(1, () => ({ t: 'spark', x: x + rand(-12, 12), y: y + 8, vx: rand(-10, 10), vy: rand(-50, -20), g: 50, life: .7, max: .7, s: 1.8, c: CRACK[c] }));
+    });
+  }
+  for (let i = 1; i < B.L; i++) {
+    const c = B.crack[i]; if (!c) continue;
+    const [x, y] = TILE[i], h = lv2 ? G.st.heat[c] : 0;
+    const p = .5 + .5 * Math.sin(t / 300 + i);
+    ctx.lineWidth = 7; ctx.strokeStyle = rgba(CRACK[c], .8 + p * .2);
+    ctx.beginPath(); ctx.ellipse(x, y, TR - 2, TR * .82 - 2, 0, 0, 7); ctx.stroke();
+    ctx.fillStyle = rgba(CRACK[c], .35 + p * .15 + h * .1); ctx.beginPath(); ctx.ellipse(x, y, TR - 6, TR * .82 - 6, 0, 0, 7); ctx.fill();
+    if (B.up[i]) { // תחנת טיפוס: חץ למעלה
+      const by = Math.sin(t / 260 + i) * 3;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, y - 17 + by); ctx.lineTo(x + 13, y - 2 + by); ctx.lineTo(x + 5, y - 2 + by); ctx.lineTo(x + 5, y + 12 + by);
+      ctx.lineTo(x - 5, y + 12 + by); ctx.lineTo(x - 5, y - 2 + by); ctx.lineTo(x - 13, y - 2 + by); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+function heatPips(x, y, h, s = 1) {
+  for (let k = 0; k < 3; k++) {
+    ctx.fillStyle = k <= h ? HEATC[h] : 'rgba(0,0,0,.45)';
+    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x + (k - 1) * 11 * s, y, 4.5 * s, 0, 7); ctx.fill(); ctx.stroke();
+  }
+}
+function drawCrown(t) {
+  const [x, y] = TILE[B.L];
+  ctx.fillStyle = 'rgba(255,220,100,.3)'; ctx.beginPath(); ctx.arc(x, y, 44 + Math.sin(t / 300) * 4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c99a2e'; ctx.beginPath(); ctx.ellipse(x, y + 4, 30, 12, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.ellipse(x, y, 30, 12, 0, 0, 7); ctx.fill();
+  if (!G.st || G.st.winner == null) {
+    const by = y - 34 + Math.sin(t / 400) * 5;
+    ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#a06c00'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x - 22, by + 10); ctx.lineTo(x - 22, by - 10); ctx.lineTo(x - 11, by); ctx.lineTo(x, by - 16); ctx.lineTo(x + 11, by); ctx.lineTo(x + 22, by - 10); ctx.lineTo(x + 22, by + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.arc(x, by + 2, 4, 0, 7); ctx.fill();
+    if (Math.random() < .05) emit(1, () => ({ t: 'starp', x: x + rand(-26, 26), y: by + rand(-20, 10), vx: 0, vy: -10, life: .8, max: .8, s: 5, c: '#fff6c0' }));
+  }
+}
+function drawHeatBadges() {
+  if (!G.st || G.st.level !== 2) return;
+  WHEEL_ORDER.forEach((c, k) => {
+    const x = 640 + k * 106, y = 52, h = G.st.heat[c];
+    ctx.fillStyle = 'rgba(20,10,24,.7)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 46, y - 32, 92, 64, 18) : ctx.rect(x - 46, y - 32, 92, 64); ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = HEATC[h]; ctx.stroke();
+    ctx.fillStyle = CRACK[c]; ctx.beginPath(); ctx.arc(x - 20, y - 2, 14, 0, 7); ctx.fill();
+    drawFlame(x - 20, y - 2, 9, '#fff4c0');
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = i <= h ? HEATC[h] : 'rgba(255,255,255,.15)'; ctx.beginPath(); ctx.arc(x + 8 + i * 13 - 6, y - 2, 5.5, 0, 7); ctx.fill(); }
+    if (h === 2) { const p = .5 + .5 * Math.sin(now() / 140); ctx.strokeStyle = rgba('#ff2d2d', p); ctx.lineWidth = 3; ctx.stroke(); }
+  });
+}
+function drawFlame(x, y, s, col) {
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - s * 1.3);
+  ctx.quadraticCurveTo(x + s, y - s * .2, x + s * .6, y + s * .6); ctx.quadraticCurveTo(x, y + s * 1.1, x - s * .6, y + s * .6);
+  ctx.quadraticCurveTo(x - s, y - s * .2, x, y - s * 1.3); ctx.fill();
+}
+
+/* ---------- מיקומי חוקרים ---------- */
+function groupSlots() {
+  const st = G.st, groups = {};
+  for (const e of st.explorers) {
+    const k = (e.loc.k === 'm' && e.loc.i === 0) ? 'base' + e.team : VE.key(e.loc);
+    (groups[k] = groups[k] || []).push(e);
+  }
+  const out = {};
+  for (const [k, arr] of Object.entries(groups)) {
+    arr.sort((a, b) => a.team - b.team || a.id - b.id);
+    if (k.startsWith('base')) {
+      const team = +k[4];
+      arr.forEach((e, j) => { out[e.id] = [BASE.x - 70 + j * 46 - team * 14, BASE.y - 38 + team * 58, 1.02]; });
+      continue;
+    }
+    const [x, y] = locXY(arr[0].loc), n = arr.length, sc = n >= 3 ? .95 : n === 2 ? 1.08 : 1.3;
+    arr.forEach((e, j) => { out[e.id] = [x + (j - (n - 1) / 2) * (n > 3 ? 20 : 28), y + 8 - (j % 2) * 5, sc]; });
+  }
+  return out;
+}
+function ensureV(e) {
+  if (!V[e.id]) V[e.id] = { x: BASE.x, y: BASE.y, z: 0, sc: 1, rot: 0, ov: false, seed: Math.random() * 4, face: {}, alpha: 1, zoom: 0, flip: false };
+  return V[e.id];
+}
+function drawExplorers(t) {
+  if (!G.st) return;
+  const slots = groupSlots();
+  const list = G.st.explorers.map(e => { const v = ensureV(e); if (!v.ov && slots[e.id]) { const s = slots[e.id]; v.x = lerp(v.x, s[0], .25); v.y = lerp(v.y, s[1], .25); v.sc = lerp(v.sc, s[2], .25); } return [e, v]; });
+  list.sort((a, b) => (a[1].zoom || 0) - (b[1].zoom || 0) || a[1].y - b[1].y);
+  const shiver = false;
+  const choosing = G.phase === 'choose' ? new Set(G.markers.map(m => m.ex)) : null;
+  for (const [e, v] of list) {
+    const p = G.cfg.players[e.team];
+    ctx.save();
+    const zoom = v.zoom || 0;
+    let x = v.x, y = v.y - v.z;
+    if (shiver) x += Math.sin(t / 25 + v.seed * 10) * 1.6;
+    const bob = Math.sin(t / 350 + v.seed * 3) * 1.2;
+    let sc = v.sc * (1 + zoom * 1.6);
+    const mine = G.st.winner == null && e.team === G.st.current;
+    sc *= mine ? 1.22 : .88;
+    if (choosing && choosing.has(e.id)) sc *= 1.06 + Math.sin(t / 200) * .05;
+    // הילה של מי שתורו
+    if (mine && !zoom) {
+      const pr = 46 * sc + Math.sin(t / 220) * 5;
+      ctx.fillStyle = rgba(p.color, .18); ctx.beginPath(); ctx.arc(x, y - 30 * sc, pr * 1.3, 0, 7); ctx.fill();
+      ctx.fillStyle = rgba(p.color, .22); ctx.beginPath(); ctx.arc(x, y - 30 * sc, pr * .9, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(x, y, 30 * sc, 11 * sc, 0, 0, 7); ctx.stroke();
+      ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y, 30 * sc, 11 * sc, 0, 0, 7); ctx.stroke();
+    }
+    ctx.translate(x, y + bob * (zoom ? 0 : 1));
+    if (v.rot) ctx.rotate(v.rot);
+    ctx.scale(sc, sc);
+    ctx.globalAlpha = v.alpha * (mine || zoom ? 1 : .72);
+    // טבעת צבע קבוצה
+    if (!zoom) { ctx.strokeStyle = rgba(p.color, .9); ctx.lineWidth = 3.5; ctx.beginPath(); ctx.ellipse(0, 0, 21, 7, 0, 0, 7); ctx.stroke(); }
+    const onCrack = VE.colorAt(e.loc);
+    drawExplorer(ctx, p.type, p.color, Object.assign({
+      seed: v.seed, flipX: v.flip, helmetSuit: G.st.players[e.team].suit,
+      scared: (G.moodT > .55 && onCrack) ? 1 : (G.moodT > .55 ? .4 : 0),
+      lookX: G.lookAt ? clamp((G.lookAt[0] - x) / 300, -1, 1) : 0,
+      lookY: G.lookAt ? clamp((G.lookAt[1] - y) / 300, -1, 1) : 0,
+      crown: G.st.winner === e.team && e.loc.k === 'm' && e.loc.i >= B.L,
+      arms: e.loc.k === 'l' && !v.ov ? .8 + Math.sin(t / 300 + v.seed) * .2 : 0
+    }, v.face));
+    ctx.restore();
+    if (choosing && choosing.has(e.id) && (G.selEx == null || G.selEx === e.id)) { // חץ קטן מעל
+      ctx.fillStyle = p.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+      const ay = y - 82 * v.sc - Math.abs(Math.sin(t / 220)) * 10 - (G.selEx === e.id ? 14 : 0);
+      ctx.beginPath(); ctx.moveTo(x - 11, ay - 14); ctx.lineTo(x + 11, ay - 14); ctx.lineTo(x, ay); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+function drawMarkers(t) {
+  if (G.phase === 'choose') {
+    for (const m of G.markers) {
+      if (G.selEx != null && m.ex !== G.selEx) continue;
+      const [x, y] = locXY(m.dest), c = m.climb ? m.color : VE.colorAt(m.dest), pcol = G.cfg.players[G.st.current].color;
+      const v = V[m.ex];
+      // מסלול נקודות
+      ctx.strokeStyle = m.climb ? '#ffd23f' : rgba('#ffffff', .85); ctx.lineWidth = m.climb ? 7 : 5; ctx.setLineDash([2, 12]); ctx.lineCap = 'round';
+      ctx.lineDashOffset = -t / 30;
+      ctx.beginPath(); ctx.moveTo(v.x, v.y);
+      for (const s of m.path) { const q = locXY(s); ctx.lineTo(q[0], q[1]); }
+      ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      const pulse = 1 + Math.sin(t / 180) * .08;
+      ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse);
+      ctx.fillStyle = c ? rgba(CRACK[c], .55) : 'rgba(120,255,150,.4)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 42, 34, 0, 0, 7); ctx.fill();
+      ctx.lineWidth = 6; ctx.strokeStyle = c ? CRACK[c] : '#9dffb6'; ctx.stroke();
+      ctx.lineWidth = 5; ctx.strokeStyle = m.climb ? '#ffd23f' : pcol; ctx.beginPath(); ctx.ellipse(0, 0, 52, 43, 0, 0, 7); ctx.stroke();
+      ctx.restore();
+      // המשבצת העתידית מודגשת בצבע השחקן
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = rgba(pcol, .55 + Math.sin(t / 160) * .15); ctx.beginPath(); ctx.ellipse(0, 0, 30, 24, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.restore();
+      if (m.climb) { // חץ טיפוס גדול
+        const by = Math.sin(t / 200) * 5;
+        ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#5a3a00'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x + 50, y - 78 + by); ctx.lineTo(x + 72, y - 50 + by); ctx.lineTo(x + 59, y - 50 + by); ctx.lineTo(x + 59, y - 26 + by);
+        ctx.lineTo(x + 41, y - 26 + by); ctx.lineTo(x + 41, y - 50 + by); ctx.lineTo(x + 28, y - 50 + by); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (c) {
+        ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(x + 34, y - 34, 17, 0, 7); ctx.fill();
+        drawFlame(x + 34, y - 34, 11, CRACK[c]);
+      }
+      if (G.rocketMode) { ctx.font = '30px serif'; ctx.textAlign = 'center'; ctx.fillText('🚀', x, y - 80); }
+    }
+  }
+}
+// דרקון
+function drawDragon(t) {
+  const d = G.dragon; if (!d) return;
+  ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.flip ? -d.s : d.s, d.s);
+  const fl = Math.sin(t / 70) * .5;
+  ctx.fillStyle = '#2fbf5a'; ctx.strokeStyle = '#0d5a26'; ctx.lineWidth = 3;
+  // כנפיים
+  for (const s of [-1, 1]) { ctx.save(); ctx.rotate(s * (.4 + fl)); ctx.fillStyle = '#7be08f'; ctx.beginPath(); ctx.moveTo(0, -10); ctx.quadraticCurveTo(s * 50, -60, s * 70, -20); ctx.quadraticCurveTo(s * 40, -24, s * 10, 0); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  ctx.fillStyle = '#2fbf5a';
+  ctx.beginPath(); ctx.ellipse(0, 0, 34, 22, 0, 0, 7); ctx.fill(); ctx.stroke(); // גוף
+  ctx.beginPath(); ctx.moveTo(-28, 4); ctx.quadraticCurveTo(-60, 10, -70, -8); ctx.quadraticCurveTo(-56, 0, -26, -6); ctx.fill(); ctx.stroke(); // זנב
+  ctx.beginPath(); ctx.ellipse(36, -18, 20, 16, -.3, 0, 7); ctx.fill(); ctx.stroke(); // ראש
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(42, -24, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(44, -24, 3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(28, -32); ctx.lineTo(24, -46); ctx.lineTo(34, -34); ctx.fill();
+  ctx.fillStyle = '#ff7a8a'; ctx.beginPath(); ctx.arc(30, -14, 4, 0, 7); ctx.fill();
+  ctx.restore();
+}
+/* ---------------- ממשק (HTML) ---------------- */
+const zone = $('#zone'), panels = [$('#p0'), $('#p1')];
+let zoneSide = 0;
+function layoutHud() {
+  const tools = $('#tools');
+  const small = H < 560 || W < 700;
+  const fs = isPortrait ? clamp(W / 34, 11, 18) : clamp(Math.min(W, H * 1.6) / 72, 11, 21);
+  for (let p = 0; p < 2; p++) {
+    const el = panels[p];
+    el.style.fontSize = fs + 'px';
+    el.style.left = el.style.right = el.style.bottom = '';
+    if (!isPortrait) el.style.top = Math.max(8, wy(10)) + 'px';
+    else el.style.top = (wy(VIEW_P.y + VIEW_P.h) + 8) + 'px';
+    if (p === 0) el.style.right = Math.max(10, isPortrait ? 10 : W - wx(1590)) + 'px'; else el.style.left = Math.max(10, isPortrait ? 10 : wx(10)) + 'px';
+  }
+  tools.classList.toggle('row', isPortrait || small);
+  if (isPortrait) { tools.style.left = '50%'; tools.style.transform = 'translateX(-50%)'; }
+  else { tools.style.left = ''; tools.style.transform = ''; }
+  tools.querySelectorAll('.tool').forEach(b => { const s = small ? 46 : 56; b.style.width = b.style.height = s + 'px'; b.style.fontSize = (s * .46) + 'px'; });
+  positionZone();
+}
+function positionZone() {
+  const side = zoneSide;
+  let x, y, w, h;
+  const pr = panels[side].getBoundingClientRect();
+  const pb = pr.height ? pr.bottom : (isPortrait ? wy(VIEW_P.y + VIEW_P.h) + 90 : wy(150));
+  if (!isPortrait) {
+    const top = pb + 10, bottom = Math.min(H - 10, wy(600));
+    if (side === 0) { const l = wx(1352); w = clamp(W - l - 10, 110, 320); x = W - w - 10; }
+    else { const r = wx(292); w = clamp(r - 10, 110, 320); x = 10; }
+    y = top; h = Math.max(110, bottom - top);
+  } else {
+    const top = Math.max(...panels.map(p => p.getBoundingClientRect().bottom || 0), wy(VIEW_P.y + VIEW_P.h)) + 10;
+    const bottom = H - 76;
+    w = Math.min(W * .8, 340); x = (W - w) / 2; y = top; h = Math.max(120, bottom - top);
+  }
+  Object.assign(zone.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  const ch = Math.min(h * .92, w * .8 * 1.4, 300), cw = ch / 1.4;
+  zone.style.setProperty('--cw', cw + 'px'); zone.style.setProperty('--ch', ch + 'px');
+  zone.style.setProperty('--rb', Math.min(w * .78, h * .8, 240) + 'px');
+  zone.style.setProperty('--wh', Math.min(w * .98, h * .96, 320) + 'px');
+}
+function renderPanels() {
+  if (!G.cfg) return;
+  for (let p = 0; p < 2; p++) {
+    const el = panels[p], pl = G.cfg.players[p], sp = G.st ? G.st.players[p] : { suit: false };
+    el.style.setProperty('--team', pl.color); el.style.setProperty('--teamA', rgba(pl.color, .35));
+    if (!el._built) {
+      el.innerHTML = `<canvas></canvas><div class="pinfo"><div class="pname"></div><div class="pstats"><span class="badge suit" hidden>🧯</span><span class="badge star" hidden>⭐</span></div></div>`;
+      el._built = true;
+    }
+    el.querySelector('.pname').textContent = pl.name || '';
+    el.querySelector('.pname').hidden = !pl.name;
+    el.querySelector('.suit').hidden = !sp.suit;
+    el.querySelector('.star').hidden = G.cfg.child !== p;
+    el.classList.toggle('active', !!G.st && G.st.current === p && G.st.winner == null);
+    el.hidden = false;
+    portrait(el.querySelector('canvas'), pl.type, pl.color, { happy: G.st && G.st.current === p });
+  }
+}
+function hudTick() {
+  // אנימציית דמויות בלוחות (חסכוני: כל 6 פריימים)
+  if (!G.cfg || (hudTick.n = (hudTick.n || 0) + 1) % 6) return;
+  for (let p = 0; p < 2; p++) { const cnv = panels[p].querySelector('canvas'); if (cnv) portrait(cnv, G.cfg.players[p].type, G.cfg.players[p].color, { happy: G.st && G.st.current === p, arms: G.st && G.st.current === p ? Math.max(0, Math.sin(now() / 250)) * .6 : 0 }); }
+  if (G.phase === 'setup') setupTick();
+}
+
+/* ---------- אזור הפעולה ---------- */
+function setZone(html) { zone.innerHTML = html; zone.hidden = !html; }
+function setTurnColor() {
+  const pl = G.cfg.players[G.st.current], edge = $('#edge');
+  for (const el of [edge, zone, $('#banner')]) { el.style.setProperty('--team', pl.color); el.style.setProperty('--teamA', rgba(pl.color, .45)); }
+  edge.hidden = false;
+}
+function turnBanner(again) {
+  const pl = G.cfg.players[G.st.current], bn = $('#banner');
+  bn.querySelector('b').textContent = again ? '🔁' : (pl.name || 'תורך');
+  bn.classList.remove('show'); void bn.offsetWidth; bn.classList.add('show');
+  portrait(bn.querySelector('canvas'), pl.type, pl.color, { happy: true, arms: 1 });
+  AU.tone(660, .12, 'triangle', .15); AU.tone(880, .18, 'triangle', .15, null, .1);
+}
+function showDeck() {
+  zoneSide = 0; positionZone(); setTurnColor(); // הקלפים תמיד באותו מקום לשני השחקנים
+  setZone(`<button class="deck ready" id="deckBtn" aria-label="קלף"><span class="stack"></span><canvas class="deckp"></canvas></button>`);
+  const pl = G.cfg.players[G.st.current];
+  requestAnimationFrame(() => { const c = zone.querySelector('.deckp'); if (c) portrait(c, pl.type, pl.color, { happy: true, arms: 1 }); });
+  arm();
+  $('#deckBtn').onclick = () => tryInput('deck');
+}
+function cardFace(card) {
+  if (card.type === 'num') {
+    return `<div class="face front"><div class="num">${card.n}</div><div class="steps">${'👣'.repeat(Math.min(card.n, 7))}</div></div>`;
+  }
+  if (card.type === 'volcano') return `<div class="face front volcano"><div class="big">🌋</div></div>`;
+  const ic = { suit: '🧯', rocket: '🚀', dragon: '🐉', dance: '💃' }[card.kind];
+  return `<div class="face front surprise"><div class="big">${ic}${card.kind === 'rocket' ? '<span style="font-size:.6em">6</span>' : ''}</div></div>`;
+}
+async function revealCard(card) {
+  setZone(`<div class="deck"><div class="card" id="cardEl"><div class="inner"><div class="face back"></div>${cardFace(card)}</div></div></div>`);
+  AU.flip();
+  await wait(30);
+  $('#cardEl').classList.add('flip');
+  await wait(650);
+}
+function showRedButton() {
+  setZone(`<button class="redbtn" id="redBtn" aria-label="כפתור אדום">🌋</button>`);
+  arm();
+  $('#redBtn').onclick = () => tryInput('red');
+}
+
+/* ---------- גלגל (הר געש וטיפוס) ---------- */
+// segs: [{col, kind:'lava'|'safe', faces:[{type,color}]}]
+const WH = { rot: 0, canvas: null, segs: [] };
+function showWheel(segs) {
+  WH.segs = segs; WH.rot = 0;
+  setZone(`<canvas id="wheel"></canvas>`);
+  WH.canvas = $('#wheel'); drawWheel();
+}
+function volcanoSegs() {
+  const w = VE.wheelWeights(G.st), order = VE.COLORS;
+  return WHEEL_ORDER.map(col => ({ col, kind: 'lava', w: w[order.indexOf(col)], faces: G.st.explorers.filter(e => VE.colorAt(e.loc) === col).map(e => G.cfg.players[e.team]) }));
+}
+function segAngles() { // [a0,a1] במעלות לכל פלח
+  const tot = WH.segs.reduce((s, x) => s + (x.w || 1), 0); let a = 0;
+  return WH.segs.map(x => { const a0 = a; a += (x.w || 1) / tot * 360; return [a0, a]; });
+}
+function drawWheel(hl) {
+  const cnv = WH.canvas; if (!cnv) return;
+  const r0 = cnv.getBoundingClientRect(), d = G.lite ? 1 : Math.min(2, window.devicePixelRatio || 1);
+  const size = Math.max(100, r0.width);
+  if (cnv.width !== Math.round(size * d)) { cnv.width = cnv.height = Math.round(size * d); }
+  const c = cnv.getContext('2d'), R = cnv.width / 2, N = WH.segs.length, ANG = segAngles();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cnv.width, cnv.height);
+  c.translate(R, R);
+  const rr = R * .86;
+  c.fillStyle = '#2a1a22'; c.beginPath(); c.arc(0, 0, rr + R * .08, 0, 7); c.fill();
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; c.fillStyle = (Math.floor(now() / 120) + i) % 2 ? '#ffd23f' : '#7a4a10'; c.beginPath(); c.arc(Math.cos(a) * (rr + R * .045), Math.sin(a) * (rr + R * .045), R * .025, 0, 7); c.fill(); }
+  c.save(); c.rotate(WH.rot * Math.PI / 180);
+  WH.segs.forEach((sg, i) => {
+    const a0 = (ANG[i][0] - 90) * Math.PI / 180, a1 = (ANG[i][1] - 90) * Math.PI / 180;
+    const col = sg.raw ? sg.col : CRACK[sg.col], hot = sg.raw ? (sg.kind === 'lava' ? '#fff1a8' : '#c9ffd9') : CRACK_HOT[sg.col];
+    const gr = c.createRadialGradient(0, 0, rr * .2, 0, 0, rr); gr.addColorStop(0, hot); gr.addColorStop(1, col);
+    c.fillStyle = gr; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, rr, a0, a1); c.closePath(); c.fill();
+    c.strokeStyle = '#2a1a22'; c.lineWidth = R * .03; c.stroke();
+    const am = (a0 + a1) / 2, s = rr * (N > 4 ? .09 : .11);
+    c.save(); c.translate(Math.cos(am) * rr * .64, Math.sin(am) * rr * .64);
+    if (sg.kind === 'lava') {
+      c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(0, 0, s * 1.6, 0, 7); c.fill();
+      c.fillStyle = '#fff6d6'; c.beginPath();
+      c.moveTo(0, -s * 1.4); c.quadraticCurveTo(s, -s * .2, s * .7, s * .6); c.quadraticCurveTo(0, s * 1.2, -s * .7, s * .6); c.quadraticCurveTo(-s, -s * .2, 0, -s * 1.4); c.fill();
+    } else { // סימן וי
+      c.strokeStyle = '#fff'; c.lineWidth = s * .5; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(-s, 0); c.lineTo(-s * .2, s * .8); c.lineTo(s * 1.1, -s * .9); c.stroke();
+    }
+    // פרצופים של מי שעומד על הצבע הזה
+    (sg.faces || []).forEach((f, k) => {
+      c.save(); c.translate((k - (sg.faces.length - 1) / 2) * rr * .2, rr * .22);
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(0, -rr * .06, rr * .1, 0, 7); c.fill();
+      c.strokeStyle = f.color; c.lineWidth = rr * .025; c.stroke();
+      const sc = rr / 520; c.scale(sc, sc); c.translate(0, 30); drawExplorer(c, f.type, f.color, { noShadow: true, scared: 1 });
+      c.restore();
+    });
+    if (G.st && G.st.level === 2 && !sg.raw) { const h = G.st.heat[sg.col]; for (let k = 0; k < 3; k++) { c.fillStyle = k <= h ? HEATC[h] : 'rgba(0,0,0,.35)'; c.beginPath(); c.arc((k - 1) * rr * .09, -rr * .2, rr * .035, 0, 7); c.fill(); } }
+    c.restore();
+    for (let k = 0; k < 3; k++) { const ap = a0 + (a1 - a0) * k / 3; c.fillStyle = '#fff'; c.beginPath(); c.arc(Math.cos(ap) * rr * .95, Math.sin(ap) * rr * .95, R * .018, 0, 7); c.fill(); }
+  });
+  c.restore();
+  c.fillStyle = '#3a2228'; c.beginPath(); c.arc(0, 0, rr * .2, 0, 7); c.fill();
+  c.fillStyle = '#ff7a1a'; c.beginPath(); c.moveTo(-rr * .13, rr * .08); c.lineTo(-rr * .05, -rr * .1); c.lineTo(rr * .05, -rr * .1); c.lineTo(rr * .13, rr * .08); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.strokeStyle = '#2a1a22'; c.lineWidth = R * .03;
+  c.beginPath(); c.moveTo(-R * .1, -R * .98); c.lineTo(R * .1, -R * .98); c.lineTo(0, -R * .72); c.closePath(); c.fill(); c.stroke();
+  if (hl != null) { c.strokeStyle = '#fff'; c.lineWidth = R * .06; c.beginPath(); c.arc(0, 0, rr + R * .02, 0, 7); c.stroke(); }
+}
+// מסובב עד שהקטע target מתחת למחוג. כמעט נעצר על שכן ואז קופץ.
+async function spinTo(target, long = true) {
+  const N = WH.segs.length, ANG = segAngles(), seg = 360 / N;
+  const near = false; // נעצר פעם אחת, חלק, בלי קפיצה נוספת
+  const start = WH.rot;
+  const under = r => ((-r % 360) + 360) % 360;
+  let target1, target2;
+  if (near) {
+    const n = (target + 1) % N, sn = ANG[n][1] - ANG[n][0], st2 = ANG[target][1] - ANG[target][0];
+    const a1 = ANG[n][0] + Math.min(6, sn * .1), a2 = ANG[target][0] + st2 * rand(.45, .8);
+    target1 = start + 360 * (long ? 3 : 2) + ((under(start) - a1) % 360 + 360) % 360;
+    target2 = target1 + ((a1 - a2) % 360 + 360) % 360;
+  } else {
+    const a1 = ANG[target][0] + (ANG[target][1] - ANG[target][0]) * rand(.25, .75);
+    target1 = start + 360 * (long ? 3 : 2) + ((under(start) - a1) % 360 + 360) % 360; target2 = target1;
+  }
+  let lastPeg = Math.floor(start / (seg / 3));
+  const onRot = r => { WH.rot = r; drawWheel(); const peg = Math.floor(r / (seg / 3)); if (peg !== lastPeg) { lastPeg = peg; AU.tick(1 + Math.random() * .1); } };
+  await tween(long ? 3200 : 2400, k => onRot(lerp(start, target1, k)), t2 => 1 - Math.pow(1 - t2, 4));
+  if (near) { await wait(500); await tween(700, k => onRot(lerp(target1, target2, k)), t2 => t2 < .4 ? t2 * .3 : .12 + (t2 - .4) / .6 * .88); }
+  drawWheel(target);
+  await wait(350);
+}
+
+/* ---------------- קלט ---------------- */
+function arm() { G.armedAt = now(); }
+function tryInput(kind, data) {
+  AU.init();
+  if (!G.waitRes || G.waitRes.kind !== kind) return false;
+  if (now() - G.armedAt < 320) return false; // לחיצה כפולה/מאוחרת
+  const r = G.waitRes; G.waitRes = null; G.phase = 'busy';
+  AU.tap();
+  r.res(data);
+  return true;
+}
+function waitInput(kind, phase) {
+  G.phase = phase;
+  return new Promise(res => {
+    G.waitRes = { kind, res };
+    if (G.auto) setTimeout(() => autoAct(kind), 40 * Math.max(.2, G.ts * 10));
+  });
+}
+function autoAct(kind) {
+  if (!G.waitRes || G.waitRes.kind !== kind) return;
+  G.armedAt = 0;
+  if (kind === 'choose') { tryInput('choose', pick(G.markers)); }
+  else if (kind === 'target') tryInput('target', pick(G.targets));
+  else tryInput(kind);
+}
+function toWorld(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left - OX) / S, (ev.clientY - r.top - OY) / S]; }
+cv.addEventListener('pointerdown', ev => {
+  AU.init();
+  if (!G.st || G.phase === 'setup') return;
+  const [x, y] = toWorld(ev);
+  const thr = Math.max(70, 30 / S);
+  if (G.phase === 'choose' && G.waitRes) {
+    let best = null, bd = 1e9;
+    for (const m of G.markers) {
+      if (G.selEx != null && m.ex !== G.selEx) continue;
+      const [mx, my] = locXY(m.dest), d = Math.hypot(mx - x, my - y);
+      if (d < bd) { bd = d; best = { m, by: 'marker' }; }
+      const v = V[m.ex], d2 = Math.hypot(v.x - x, v.y - 40 * v.sc - y);
+      if (d2 < bd) { bd = d2; best = { m, by: 'ex' }; }
+    }
+    if (!(best && bd < thr) && G.selEx != null) { G.selEx = null; return; }
+    if (best && bd < thr) {
+      if (best.by === 'ex') {
+        const opts = G.markers.filter(o => o.ex === best.m.ex);
+        if (opts.length > 1) { G.selEx = best.m.ex; AU.tick(1.4); return; } // שתי דרכים: מראים רק אותן
+      }
+      tryInput('choose', best.m); return;
+    }
+  }
+  if (G.phase === 'target' && G.waitRes) {
+    let best = null, bd = 1e9;
+    for (const id of G.targets) { const v = V[id], d = Math.hypot(v.x - x, v.y - 40 * v.sc - y); if (d < bd) { bd = d; best = id; } }
+    if (best != null && bd < thr) { tryInput('target', best); return; }
+  }
+  // לחיצה על הפרצוף של ההר — הוא עושה משהו מצחיק
+  if (Math.abs(x - FACE.mx) < 130 && y > FACE.ey - 70 && y < FACE.my + 50 && !G.lava && !G.wakeEyes && !G.faceFx) { faceTap(); return; }
+  // לחיצה על דמות שלא יכולה לזוז — משהו מצחיק
+  let hit = null, hd = 1e9;
+  for (const e of G.st.explorers) { const v = V[e.id]; if (!v) continue; const d = Math.hypot(v.x - x, v.y - 40 * v.sc - y); if (d < hd) { hd = d; hit = e; } }
+  if (hit && hd < Math.max(55, 24 / S)) funny(hit);
+});
+let lastFaceKind = '';
+function faceTap() {
+  AU.init();
+  const kinds = ['sneeze', 'rings', 'wink'].filter(k => k !== lastFaceKind), kind = pick(kinds); lastFaceKind = kind;
+  const fx = G.faceFx = { kind, t0: now() };
+  P = P.filter(p => p.t !== 'z');
+  const later = (ms, f) => setTimeout(() => { if (G.faceFx === fx) f(); }, ms);
+  const { mx, my, lx, rx, ey } = FACE;
+  AU.tone(520, .12, 'sine', .16, 780); // "בוינג" מיידי — רואים ושומעים שהלחיצה נקלטה
+  if (kind === 'sneeze') { // "אה... אה... אפצ'י!" — עשן יוצא מהפה ומהלוע
+    AU.tone(330, .5, 'triangle', .1, 620, .05);
+    later(550, () => {
+      AU.sneeze();
+      emit(16, () => ({ t: 'smoke', x: mx + rand(-20, 20), y: my + 8, vx: rand(-280, 280), vy: rand(-80, 160), drag: .93, life: 1.4, max: 1.4, s: rand(22, 34), c: '#a49894', a: .75 }));
+      emit(8, () => ({ t: 'smoke', x: CRATER.x + rand(-50, 50), y: CRATER.y - 10, vx: rand(-120, 120), vy: rand(-220, -100), drag: .96, life: 1.6, max: 1.6, s: rand(24, 36), c: '#8a7a78', a: .6 }));
+      emit(7, () => ({ t: 'lava', x: CRATER.x + rand(-30, 30), y: CRATER.y - 6, vx: rand(-120, 120), vy: rand(-320, -200), g: 700, life: .8, max: 1.1, s: rand(6, 9) }));
+    });
+    later(1700, () => { G.faceFx = null; });
+  } else if (kind === 'rings') { // לחיים נפוחות, ושלוש טבעות עשן יוצאות מהפה
+    for (let k = 0; k < 3; k++) later(300 + k * 480, () => {
+      AU.tone(190, .3, 'sine', .14, 110);
+      emit(1, () => ({ t: 'ring', x: mx, y: my - 4, vx: rand(-12, 12), vy: -120, life: 2.4, max: 2.4, s: 14, rr: .7 }));
+    });
+    later(1900, () => { G.faceFx = null; });
+  } else { // קורץ, צוחק ומסמיק — כוכבים קופצים מסביב
+    AU.giggle();
+    emit(14, i => { const an = -Math.PI * (i / 13), sp = rand(120, 220); return { t: 'starp', x: (lx + rx) / 2 + Math.cos(an) * 90, y: ey + 30 + Math.sin(an) * 60, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, drag: .94, life: 1.1, max: 1.1, s: rand(6, 9), c: pick(['#ffd23f', '#fff4b0', '#ff9fb0']) }; });
+    later(1500, () => { G.faceFx = null; });
+  }
+}
+function pulseChoice(id) {
+  const v = V[id]; v.face.arms = 1; AU.tick(1.4);
+  setTimeout(() => { v.face.arms = 0; }, 500);
+}
+async function funny(e) {
+  const v = V[e.id]; if (v.ov || v.busyFunny) return;
+  v.busyFunny = true;
+  const k = pick(['tongue', 'giggle', 'nono']);
+  if (k === 'tongue') { AU.blep(); v.face.tongue = true; await waitReal(1300); v.face.tongue = false; }
+  else if (k === 'giggle') {
+    AU.giggle(); v.face.giggle = true;
+    await tweenReal(1200, p => { v.rot = Math.sin(p * 40) * .12; });
+    v.face.giggle = false; v.rot = 0;
+  } else {
+    AU.nono();
+    await tweenReal(350, p => { v.zoom = p; });
+    await tweenReal(1100, p => { v.face.headX = Math.sin(p * Math.PI * 6) * 6; v.face.arms = .8; });
+    v.face.headX = 0; v.face.arms = 0;
+    await tweenReal(300, p => { v.zoom = 1 - p; });
+    v.zoom = 0;
+  }
+  v.busyFunny = false;
+}
+// אנימציות שלא תלויות במהירות הבדיקות
+function tweenReal(ms, fn) { const ts = G.ts; G.ts = 1; const p = tween(ms, fn, ease, null); G.ts = ts; return p; }
+const waitReal = ms => tweenReal(ms, () => { });
+
+/* ---------------- תנועות ---------------- */
+async function hopTo(v, x, y, ms, height, i) {
+  const x0 = v.x, y0 = v.y;
+  v.flip = x < x0 - 2 ? true : x > x0 + 2 ? false : v.flip;
+  await tween(ms, p => { v.x = lerp(x0, x, p); v.y = lerp(y0, y, p); v.z = Math.sin(p * Math.PI) * height; v.face.squash = p > .85 ? (p - .85) * 4 : 0; }, t => t);
+  v.z = 0; v.face.squash = 0;
+  emit(4, () => ({ t: 'smoke', x: v.x + rand(-12, 12), y: v.y, vx: rand(-50, 50), vy: rand(-25, -5), life: .45, max: .45, s: 5, c: '#e0cfae', a: .7 }));
+  if (i != null) AU.step(i);
+}
+async function animateMove(opt, rocket) {
+  const v = V[opt.ex]; v.ov = true;
+  if (!opt.path.length) { v.ov = false; return; }
+  if (rocket) {
+    AU.rocket();
+    const pts = opt.path.map(locXY);
+    const x0 = v.x, y0 = v.y;
+    v.face.happy = true;
+    await tween(1300, p => {
+      const idx = Math.min(pts.length - 1, Math.floor(p * pts.length));
+      const a = idx === 0 ? [x0, y0] : pts[idx - 1], b = pts[idx], lp = p * pts.length - idx;
+      v.x = lerp(a[0], b[0], lp); v.y = lerp(a[1], b[1], lp); v.z = 40 + Math.sin(p * Math.PI) * 120;
+      emit(2, () => ({ t: 'spark', x: v.x + rand(-6, 6), y: v.y - v.z + 10, vx: rand(-30, 30), vy: rand(40, 120), g: 0, life: .5, max: .5, s: rand(3, 6), c: pick(['#ff7a1a', '#ffd23f', '#ffffff']) }));
+      emit(1, () => ({ t: 'smoke', x: v.x, y: v.y - v.z + 15, vx: rand(-10, 10), vy: 20, life: 1, max: 1, s: 8, c: '#ddd', a: .4 }));
+    }, t => t);
+    await tween(250, p => { v.z = (1 - p) * 40; });
+    v.z = 0; AU.land();
+  } else {
+    // הליכה רציפה אחת לכל המסלול — בלי עצירות קטנות בין קפיצה לקפיצה
+    const pts = [[v.x, v.y], ...opt.path.map(l => { const [x, y] = locXY(l); return [x, y + 8]; })];
+    const n = pts.length - 1, HOP = 300;
+    let seg = -1;
+    const land = i => { emit(3, () => ({ t: 'smoke', x: v.x + rand(-12, 12), y: v.y, vx: rand(-50, 50), vy: rand(-25, -5), life: .45, max: .45, s: 5, c: '#e0cfae', a: .7 })); AU.step(i); };
+    await tween(n * HOP, (_, p) => {
+      const f = Math.min(n - 1e-6, p * n), i = Math.floor(f), q = f - i, a = pts[i], b = pts[i + 1];
+      if (i !== seg) { if (seg >= 0) land(seg); seg = i; v.flip = b[0] < a[0] - 2 ? true : b[0] > a[0] + 2 ? false : v.flip; }
+      const qe = q * .6 + q * q * (3 - 2 * q) * .4;
+      v.x = lerp(a[0], b[0], qe); v.y = lerp(a[1], b[1], qe);
+      v.z = Math.sin(q * Math.PI) * 24; v.face.squash = q > .88 ? (q - .88) * 3 : 0;
+    }, t => t);
+    v.x = pts[n][0]; v.y = pts[n][1]; v.z = 0; v.face.squash = 0;
+    land(n - 1); AU.land();
+  }
+  emit(8, () => ({ t: 'smoke', x: v.x + rand(-14, 14), y: v.y, vx: rand(-40, 40), vy: rand(-20, -5), life: .6, max: .6, s: 6, c: '#d8c8a8', a: .6 }));
+  v.ov = false;
+}
+// נשרף: קופץ אחורה משבצת אחר משבצת (אפשר לספור יחד: 1, 2, 3, 4)
+async function hopBack(v, id, path) {
+  if (!path || !path.length) return;
+  const pts = [[v.x, v.y], ...path.map((l, k) => {
+    if (k === path.length - 1 && l.k === 'm' && l.i === 0) return slotOfLoc(id, l);
+    const [x, y] = locXY(l); return [x, y + 8];
+  })];
+  const n = pts.length - 1, HOP = 380;
+  let seg = -1;
+  const land = i => { AU.tone(380 - i * 40, .12, 'triangle', .16, 520 - i * 40); emit(4, () => ({ t: 'smoke', x: v.x + rand(-12, 12), y: v.y, vx: rand(-50, 50), vy: rand(-25, -5), life: .45, max: .45, s: 6, c: '#e0cfae', a: .7 })); };
+  await tween(n * HOP, (_, p) => {
+    const f = Math.min(n - 1e-6, p * n), i = Math.floor(f), q = f - i, a = pts[i], b = pts[i + 1];
+    if (i !== seg) { if (seg >= 0) land(seg); seg = i; v.flip = b[0] > a[0] + 2 ? true : b[0] < a[0] - 2 ? false : v.flip; } // פונה קדימה, זז אחורה
+    const qe = q * .6 + q * q * (3 - 2 * q) * .4;
+    v.x = lerp(a[0], b[0], qe); v.y = lerp(a[1], b[1], qe);
+    v.z = Math.sin(q * Math.PI) * 34; v.rot = Math.sin(q * Math.PI) * -.25;
+  }, t => t);
+  v.x = pts[n][0]; v.y = pts[n][1]; v.z = 0; v.rot = 0;
+  land(n - 1); AU.poof();
+}
+// החלקה במורד הנהר: מהמשבצת from עד המשבצת to (או למחנה הבסיס)
+async function slideDown(v, from, to, startPt) {
+  let pts = [];
+  if (startPt) pts.push(startPt);
+  let cur = from;
+  if (!startPt) pts.push(TILE[from]);
+  while (cur && cur !== to) {
+    const below = B.down[cur];
+    if (below && SEG[below]) pts.push(...SEG[below].pts.slice().reverse());
+    else break;
+    cur = below;
+  }
+  if (pts.length > 1) {
+    AU.noise(1, 'bandpass', 900, .3, 1, 200);
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    await tween(Math.min(1600, 500 + cum[cum.length - 1] * 2.2), p => {
+      const q = along(pts, p); v.x = q[0]; v.y = q[1] + 8; v.rot = Math.sin(p * 30) * .3;
+      emit(1, () => ({ t: 'spark', x: v.x + rand(-10, 10), y: v.y, vx: rand(-30, 30), vy: rand(-60, -20), g: 120, life: .5, max: .5, s: 3, c: '#ffb03a' }));
+    }, t => t * t);
+    v.rot = 0;
+  }
+  if (to === 0) { const id = Object.keys(V).find(k => V[k] === v); const [tx, ty] = slotOfLoc(+id, VE.M(0)); await flyTo(v, tx, ty, 1000, 220); }
+  else { AU.poof(); emit(14, () => ({ t: 'smoke', x: v.x + rand(-20, 20), y: v.y - 10, vx: rand(-80, 80), vy: rand(-50, 0), drag: .94, life: .8, max: .8, s: 10, c: '#e8e0d8', a: .7 })); }
+}
+async function flyTo(v, x, y, ms = 1100, height = 260) {
+  const x0 = v.x, y0 = v.y; v.flip = x < x0;
+  await tween(ms, p => { v.x = lerp(x0, x, p); v.y = lerp(y0, y, p); v.z = Math.sin(p * Math.PI) * height; v.rot = p * Math.PI * 4 * (x < x0 ? -1 : 1); }, t => t);
+  v.z = 0; v.rot = 0;
+  AU.poof();
+  emit(18, () => ({ t: 'smoke', x: x + rand(-20, 20), y: y - 10, vx: rand(-90, 90), vy: rand(-60, 0), drag: .94, life: .9, max: .9, s: 10, c: '#e8e0d8', a: .7 }));
+}
+function slotOfLoc(id, loc) { // היכן ינחת חוקר
+  const e = G.st.explorers.find(x => x.id === id);
+  const old = e.loc; e.loc = loc; const s = groupSlots()[id]; e.loc = old; return s;
+}
+
+/* ---------------- התפרצות ---------------- */
+function birdsFlee() { birds.forEach(b => b.fleeing = 1); }
+function rocksRoll(n) {
+  emit(n, () => { const x = rand(450, 1150); return { t: 'rock', x, y: rand(200, 300), vx: (x - 800) * .4 + rand(-20, 20), vy: rand(10, 60), g: 280, life: 1.6, max: 1.6, s: rand(3, 6) }; });
+}
+async function wakeMountain(level) {
+  G.wakeEyes = level;
+  await tween(700, p => { G.sky = Math.max(G.sky, lerp(0, level, p)); });
+}
+async function calmMountain() {
+  G.wakeEyes = 0; G.lookAt = null;
+  const s0 = G.sky;
+  await tween(1400, p => { G.sky = lerp(s0, 0, p); });
+}
+async function volcanoSequence() {
+  // הכפתור נלחץ: ההר מתעורר
+  AU.click(); AU.rumble(true); AU.heartbeat(true);
+  G.shake = G.gentle ? .2 : .6; birdsFlee(); rocksRoll(10);
+  wakeMountain(1);
+  showWheel(volcanoSegs());
+  const color = G.forcedColor || VE.spinColor(G.st, Math.random); G.forcedColor = null;
+  G.eru = { level: 0 };
+  tween(2800, p => { if (G.eru) G.eru.level = p * .85; }, t => t);
+  const shk = setInterval(() => {
+    if (Math.random() < .35) rocksRoll(1);
+    emit(1, () => ({ t: 'smoke', x: CRATER.x + rand(-70, 70), y: CRATER.y - 10, vx: rand(-20, 20), vy: rand(-110, -70), drag: .99, life: 2.6, max: 2.6, s: rand(30, 46), c: '#3a2a2e', a: .55 }));
+    if (Math.random() < .5) emit(1, () => ({ t: 'spark', x: CRATER.x + rand(-60, 60), y: CRATER.y, vx: rand(-50, 50), vy: rand(-240, -140), g: 320, life: 1, max: 1, s: rand(4, 6), c: pick(['#ffd23f', '#ff6a1a']) }));
+  }, 350);
+  await spinTo(WHEEL_ORDER.indexOf(color));
+  clearInterval(shk);
+  AU.heartbeat(false);
+  const h = VE.heatColor(G.st, color);
+  if (!h.erupt) { tween(900, p => { if (G.eru) G.eru.level = .85 * (1 - p); }).then(() => { G.eru = null; }); await heatAnim(color); setZone(''); return; }
+  setZone('');
+  await eruption(color);
+}
+async function heatAnim(color) {
+  AU.rumble(false); AU.heat();
+  const cr = CRACKS[color];
+  for (let i = 0; i < cr.pts.length; i += 3) { const p = cr.pts[i]; emit(3, () => ({ t: 'smoke', x: p[0] + rand(-8, 8), y: p[1], vx: rand(-10, 10), vy: rand(-50, -25), life: 1.8, max: 1.8, s: 12, c: '#cfc5c0', a: .55 })); }
+  G.lookAt = cr.pts[Math.floor(cr.pts.length / 2)];
+  G.shake = .25;
+  await wait(1300);
+  await calmMountain();
+}
+async function eruption(color) {
+  const st = G.st;
+  // פיצוץ מהלוע: עמוד לבה, גושים גדולים, ענן אפר
+  AU.boom(); G.flash = G.gentle ? 0 : .3; G.shake = G.gentle ? .2 : .8;
+  AU.noise(2.2, 'lowpass', 1400, .5 * AU.scary(), 1, 200);
+  G.eru = G.eru || {}; G.eru.level = 1;
+  G.shock = { r: 20, a: 1, col: CRACK[color] };
+  tween(800, p => { if (G.shock) { G.shock.r = 20 + p * 480; G.shock.a = 1 - p; } }).then(() => { G.shock = null; });
+  const H = G.gentle ? 85 : 122;
+  G.eru.fountain = { a: 1, color };
+  // מזרקת לבה: גושים זוהרים שנזרקים, נופלים ומתקררים
+  const fountain = (async () => {
+    await tween(G.gentle ? 900 : 1500, p => {
+      const n = G.gentle ? 1 : (p < .5 ? 4 : 2);
+      emit(n, () => { const sp = rand(.75, 1.05); return { t: 'lava', x: CRATER.x + rand(-28, 28), y: CRATER.y - 4, vx: rand(-150, 150) * sp, vy: -rand(430, 640) * sp * (1 - p * .35), g: 760, drag: .995, life: rand(1, 1.5), max: 1.5, s: rand(9, 16) }; });
+      if (Math.random() < .3) emit(1, () => ({ t: 'smoke', x: CRATER.x + rand(-40, 40), y: CRATER.y - 20, vx: rand(-25, 25), vy: rand(-140, -90), drag: .985, life: 3, max: 3, s: rand(26, 40), c: '#3a2a2c', a: .55 }));
+    }, t => t);
+    await tween(500, p => { G.eru.fountain.a = 1 - p; });
+    G.eru.fountain = null;
+  })();
+  fountain.catch(() => { });
+  // גושי לבה גדולים שעפים ונוחתים
+  if (!G.gentle) for (let k = 0; k < 5; k++) setTimeout(() => {
+    const tx = rand(420, 1180), ty = rand(320, 720), t0 = 1 + Math.random() * .3;
+    emit(1, () => ({ t: 'lava', trail: true, x: CRATER.x + rand(-20, 20), y: CRATER.y - H * .8, vx: (tx - CRATER.x) / t0, vy: (ty - (CRATER.y - H * .8) - 0.5 * 700 * t0 * t0) / t0, g: 700, life: t0, max: t0, s: rand(16, 22) }));
+    setTimeout(() => { AU.noise(.3, 'lowpass', 600, .25, 1, 120); emit(5, () => ({ t: 'lava', x: tx, y: ty, vx: rand(-110, 110), vy: rand(-170, -60), g: 600, life: .6, max: .9, s: rand(6, 9) })); emit(2, () => ({ t: 'smoke', x: tx, y: ty, vx: rand(-20, 20), vy: -30, life: 1.4, max: 1.4, s: 16, c: '#3a2a2a', a: .5 })); }, t0 * 1000);
+  }, 200 + k * 160);
+  if (!G.gentle && !REDUCED) for (let k = 0; k < 3; k++) setTimeout(() => {
+    const x0 = CRATER.x + rand(-170, 170), y0 = CRATER.y - rand(220, 300), pts = [[x0, y0]];
+    for (let s = 0; s < 6; s++) pts.push([pts[s][0] + rand(-30, 30), pts[s][1] + rand(14, 26)]);
+    G.bolt = { pts, life: 1 }; AU.noise(.25, 'highpass', 2500, .25);
+    tween(220, p => { if (G.bolt) G.bolt.life = 1 - p; }).then(() => { G.bolt = null; });
+  }, 700 + k * 420);
+  // ענן אפר: מעט פחזניות גדולות ורכות (נראה טוב גם בשיתוף מסך)
+  const tkA = gameToken; setTimeout(() => { if (tkA === gameToken) emit(G.gentle ? 3 : 6, () => ({ t: 'smoke', x: CRATER.x + rand(-90, 90), y: CRATER.y - rand(60, 140), vx: rand(-60, 60), vy: rand(-90, -50), drag: .985, life: 4, max: 4, s: rand(46, 70), c: '#2a1e20', a: .6 })); }, 1000 * G.ts);
+  await wait(420);
+  // הלבה גולשת מעל השפה
+  G.eru.spill = { color, p: 0 };
+  await tween(300, p => { G.eru.spill.p = p; });
+  G.lava = { color, p: 0, cool: 0 };
+  G.lookAt = CRACKS[color].pts[Math.floor(CRACKS[color].pts.length * .6)];
+  AU.sizzle();
+  // מי ייפגע — מחושב עכשיו, מוצג כשהלבה מגיעה
+  const res = VE.erupt(st, color, Math.random);
+  const hitIds = new Set(res.hits.map(h => h.id)), dodge = new Set(res.dodges), saved = new Set(res.saved);
+  const reached = new Set();
+  const victims = st.explorers.filter(e => hitIds.has(e.id) || dodge.has(e.id) || saved.has(e.id));
+  // נקודה על הסדק הקרובה לכל קורבן
+  const cr = CRACKS[color];
+  const progAt = id => { const v = V[id]; let bi = 0, bd = 1e9; cr.pts.forEach((p, i) => { const d = Math.hypot(p[0] - v.x, p[1] - v.y); if (d < bd) { bd = d; bi = i; } }); return cr.cum[bi] / cr.len; };
+  const prog = {}; victims.forEach(e => prog[e.id] = progAt(e.id));
+  const reactions = [];
+  // חוקרים שנפגעים "נצמדים" לנקודה הישנה
+  for (const h of res.hits) { const v = V[h.id]; v.ov = true; }
+  for (const id of saved) V[id].ov = true;
+  for (const id of dodge) V[id].ov = true;
+  await tween(1700, p => {
+    G.lava.p = p;
+    for (const e of victims) if (!reached.has(e.id) && p >= prog[e.id]) { reached.add(e.id); reactions.push(react(e.id, hitIds.has(e.id) ? 'hit' : dodge.has(e.id) ? 'dodge' : 'saved', res)); }
+  }, t => t);
+  for (const e of victims) if (!reached.has(e.id)) reactions.push(react(e.id, hitIds.has(e.id) ? 'hit' : dodge.has(e.id) ? 'dodge' : 'saved', res));
+  G.shake = Math.max(G.shake, .3);
+  await Promise.all(reactions);
+  AU.rumble(false);
+  await tween(1100, p => { G.lava.cool = p; if (G.eru) { G.eru.level = 1 - p; if (G.eru.spill) G.eru.spill.p = 1 - p; } });
+  G.lava = null; G.eru = null;
+  renderPanels();
+  await calmMountain();
+}
+async function react(id, kind, res) {
+  const v = V[id];
+  if (kind === 'dodge') {
+    AU.phew();
+    await tween(700, p => { v.z = Math.sin(p * Math.PI) * 90; v.rot = p * Math.PI * 2; v.face.scared = 1; }, t => t);
+    v.z = 0; v.rot = 0; v.face.scared = 0; v.face.happy = true; v.ov = false;
+    emit(6, () => ({ t: 'water', x: v.x + 12, y: v.y - 60, vx: rand(10, 40), vy: rand(-60, -20), g: 200, life: .6, max: .6, s: 3, c: '#9fe8ff' }));
+    setTimeout(() => v.face.happy = false, 900);
+    return;
+  }
+  if (kind === 'saved') {
+    AU.bubble();
+    for (let k = 0; k < 14; k++) emit(1, () => ({ t: 'water', x: v.x + rand(-30, 30), y: v.y - rand(0, 70), vx: rand(-40, 40), vy: rand(-80, -20), g: 120, life: .9, max: .9, s: rand(3, 6), c: '#9fe8ff' }));
+    for (let k = 0; k < 8; k++) emit(1, () => ({ t: 'smoke', x: v.x + rand(-20, 20), y: v.y - 30, vx: rand(-20, 20), vy: -40, life: 1.2, max: 1.2, s: 10, c: '#fff', a: .6 }));
+    v.face.happy = true; await wait(900); v.face.happy = false; v.ov = false;
+    return;
+  }
+  // נפגע: מתפייח, משתעל, עף
+  const h = res.hits.find(x => x.id === id);
+  // נפגע — בסגנון סרט מצויר: "פוף!", פיח אפור, שיער מקורזל, כוכבים מעל הראש, ומחליק בצחוק
+  AU.poof();
+  emit(16, () => ({ t: 'smoke', x: v.x + rand(-16, 16), y: v.y - rand(10, 60), vx: rand(-60, 60), vy: rand(-90, -30), drag: .95, life: 1, max: 1, s: rand(9, 14), c: '#4a4040', a: .65 }));
+  await tween(250, p => { v.face.charred = p; v.face.scared = 1; });
+  v.face.smoke = 1; v.face.scared = 0; v.face.dizzy = true; v.face.blink = false;
+  await wait(250);
+  v.face.cough = true; AU.tone(300, .25, 'sine', .12, 180); // "פפף" — יוצאת טבעת עשן קטנה מהפה
+  emit(1, () => ({ t: 'ring', x: v.x + 4, y: v.y - 45, vx: 10, vy: -50, life: 1.2, max: 1.2, s: 4, rr: .7 }));
+  await wait(450);
+  v.face.cough = false; v.face.giggle = true; AU.giggle();
+  await wait(350);
+  v.face.arms = 0;
+  await hopBack(v, h.id, h.path);
+  await tween(900, p => { v.face.charred = 1 - p; v.face.smoke = 1 - p; });
+  v.face.charred = 0; v.face.smoke = 0; v.face.dizzy = false; v.face.giggle = false; v.face.blink = null; v.ov = false;
+}
+
+/* ---------------- הפתעות ---------------- */
+async function surprise(kind) {
+  const st = G.st, me = st.current, opp = 1 - me;
+  st.lastSurprise = kind;
+  if (kind === 'suit') {
+    st.players[me].suit = true; AU.suit();
+    for (const e of st.explorers.filter(e => e.team === me)) {
+      const v = V[e.id];
+      emit(10, () => ({ t: 'starp', x: v.x + rand(-20, 20), y: v.y - rand(20, 70), vx: rand(-40, 40), vy: rand(-80, -20), life: .9, max: .9, s: 5, c: '#ffcc00' }));
+      tween(500, p => { v.z = Math.sin(p * Math.PI) * 24; });
+    }
+    renderPanels(); await wait(1200); return false;
+  }
+  if (kind === 'dance') {
+    AU.dance();
+    const mine = st.explorers.filter(e => e.team === me);
+    emit(80, () => ({ t: 'confetti', x: rand(300, 1300), y: rand(-40, 100), vx: rand(-40, 40), vy: rand(60, 160), g: 40, spin: rand(-8, 8), life: 3, max: 3, s: rand(4, 8), c: pick(['#ff5fae', '#ffd23f', '#5ee0ff', '#7dff9a', '#b45cff']) }));
+    await tween(2200, p => {
+      mine.forEach((e, k) => { const v = V[e.id]; v.z = Math.abs(Math.sin(p * Math.PI * 6 + k)) * 22; v.rot = Math.sin(p * Math.PI * 8 + k) * .25; v.face.happyEyes = true; v.face.arms = Math.abs(Math.sin(p * 30 + k)); v.flip = Math.sin(p * Math.PI * 4 + k) > 0; });
+    }, t => t);
+    mine.forEach(e => { const v = V[e.id]; v.z = 0; v.rot = 0; v.face.happyEyes = false; v.face.arms = 0; });
+    return true; // תור נוסף
+  }
+  if (kind === 'dragon') {
+    const tgt = VE.dragonTarget(st);
+    if (!tgt) { await dragonMiss(); return false; }
+    await dragonGrab(tgt.id);
+    return false;
+  }
+  return false;
+}
+async function dragonFlyTo(x, y, ms) {
+  const d = G.dragon, x0 = d.x, y0 = d.y; d.flip = x < x0;
+  await tween(ms, p => { d.x = lerp(x0, x, p); d.y = lerp(y0, y, p) - Math.sin(p * Math.PI) * 80; });
+}
+async function dragonGrab(id) {
+  const v = V[id];
+  G.dragon = { x: CRATER.x, y: CRATER.y, s: .2 };
+  AU.roar(); G.shake = .3;
+  await tween(500, p => { G.dragon.s = lerp(.2, 1, p); G.dragon.y = CRATER.y - p * 90; });
+  await dragonFlyTo(v.x + 10, v.y - 90, 1000);
+  v.ov = true; v.face.scared = 1; AU.giggle();
+  const e = G.st.explorers.find(x => x.id === id);
+  VE.applyDragon(G.st, id);
+  const [tx, ty] = slotOfLoc(id, e.loc);
+  const d = G.dragon, x0 = d.x, y0 = d.y; d.flip = tx < x0;
+  await tween(1500, p => { d.x = lerp(x0, tx, p); d.y = lerp(y0, ty - 120, p) - Math.sin(p * Math.PI) * 120; v.x = d.x - 6; v.y = d.y + 90; v.z = 0; v.rot = Math.sin(p * 20) * .2; });
+  v.rot = 0;
+  await tween(400, p => { v.y = lerp(ty - 30, ty, p); });
+  AU.poof(); emit(14, () => ({ t: 'smoke', x: tx + rand(-20, 20), y: ty - 10, vx: rand(-80, 80), vy: rand(-50, 0), drag: .94, life: .8, max: .8, s: 10, c: '#e8e0d8', a: .7 }));
+  v.face.scared = 0; v.ov = false;
+  await dragonFlyTo(CRATER.x, CRATER.y - 40, 1000);
+  await tween(400, p => { G.dragon.s = 1 - p * .8; G.dragon.y = CRATER.y - 40 + p * 40; });
+  G.dragon = null;
+}
+async function dragonMiss() {
+  G.dragon = { x: CRATER.x, y: CRATER.y, s: .2 };
+  AU.roar();
+  await tween(500, p => { G.dragon.s = lerp(.2, 1, p); G.dragon.y = CRATER.y - p * 120; });
+  await dragonFlyTo(1100, 120, 800);
+  await dragonFlyTo(500, 140, 900);
+  AU.sneeze(); emit(20, () => ({ t: 'smoke', x: G.dragon.x + 40, y: G.dragon.y - 20, vx: rand(20, 120), vy: rand(-40, 40), drag: .95, life: 1.2, max: 1.2, s: 10, c: '#ccc', a: .7 }));
+  await wait(500);
+  await dragonFlyTo(CRATER.x, CRATER.y - 40, 800);
+  await tween(300, p => { G.dragon.s = 1 - p * .8; });
+  G.dragon = null;
+}
+/* ---------------- מהלך המשחק ---------------- */
+async function playTurn(token) {
+  const st = G.st;
+  renderPanels();
+  showDeck();
+  if (!G.auto) { AU.tone(660, .12, 'triangle', .15); AU.tone(880, .18, 'triangle', .15, null, .1); }
+  G.extra = false;
+  await waitInput('deck', 'draw');
+  if (token !== gameToken) return;
+  const card = G.forced.length ? G.forced.shift() : VE.drawCard(st, Math.random);
+  G.lastCard = card;
+  await revealCard(card);
+  let extra = false;
+  if (card.type === 'num' || (card.type === 'surprise' && card.kind === 'rocket')) {
+    const rocket = card.type === 'surprise';
+    const n = rocket ? 6 : card.n;
+    if (rocket) st.lastSurprise = 'rocket';
+    let opts = VE.numberOptions(st, n);
+    if (rocket) opts = opts.filter(o => !o.climb);
+    G.markers = opts; G.selEx = null; G.rocketMode = rocket;
+    if (!opts.length) throw new Error('אין מהלך');
+    let opt;
+    opt = await waitInput('choose', 'choose'); // תמיד הילד מזיז בעצמו
+    if (token !== gameToken) return;
+    G.markers = []; G.selEx = null;
+    VE.applyMove(st, opt);
+    const v = V[opt.ex];
+    await animateMove(opt, rocket);
+    G.rocketMode = false;
+    if (opt.climb) { AU.tone(523, .12, 'triangle', .14); AU.tone(784, .2, 'triangle', .14, null, .1); }
+  } else if (card.type === 'volcano') {
+    await wait(200);
+    G.wakeEyes = .5; G.sky = .25; AU.rumble(true); setTimeout(() => AU.rumble(false), 600);
+    showRedButton();
+    await waitInput('red', 'red');
+    if (token !== gameToken) return;
+    await volcanoSequence();
+  } else {
+    extra = await surprise(card.kind);
+  }
+  if (token !== gameToken) return;
+  renderPanels();
+  VE.endTurn(st, extra && st.winner == null);
+  G.extra = extra;
+}
+async function gameLoop(token) {
+  try {
+    while (G.st && G.st.winner == null && token === gameToken) await playTurn(token);
+    if (token === gameToken && G.st && G.st.winner != null) await celebrate();
+  } catch (err) {
+    if (err === CANCEL || token !== gameToken) return;
+    console.error(err); G.error = String(err && err.stack || err);
+  }
+}
+async function celebrate() {
+  G.phase = 'busy'; setZone('');
+  const st = G.st, w = st.winner;
+  renderPanels();
+  AU.fanfare();
+  const [cx, cy] = TILE[B.L];
+  const tk = gameToken; for (let k = 0; k < 6; k++) setTimeout(() => { if (tk === gameToken) firework(rand(300, 1300), rand(80, 360)); }, k * 380 * G.ts);
+  emit(120, () => ({ t: 'confetti', x: rand(0, 1600), y: rand(-80, 0), vx: rand(-40, 40), vy: rand(80, 200), g: 30, spin: rand(-8, 8), life: 4, max: 4, s: rand(4, 9), c: pick(['#ff5fae', '#ffd23f', '#5ee0ff', '#7dff9a', '#b45cff', '#ff7a1a']) }));
+  const ex = st.explorers.find(e => e.team === w && e.loc.k === 'm' && e.loc.i >= B.L);
+  if (ex) { const v = V[ex.id]; await tween(900, p => { v.z = Math.abs(Math.sin(p * Math.PI * 3)) * 40; v.face.happyEyes = true; v.face.arms = 1; }); v.z = 0; }
+  await wait(900);
+  if (G.st === st) showWin();
+}
+function firework(x, y) {
+  AU.noise(.5, 'bandpass', 2000, .2, 1, 300);
+  const col = pick(['#ffd23f', '#ff5fae', '#5ee0ff', '#7dff9a', '#ff7a1a']);
+  emit(46, i => { const a = i / 46 * Math.PI * 2, sp = rand(140, 260); return { t: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 120, drag: .97, life: 1.4, max: 1.4, s: rand(2, 4), c: col }; });
+}
+function startGame(cfg) {
+  gameToken++;
+  startFpsProbe();
+  G.error = null; G.waitRes = null; G.forced = []; G.forcedColor = null; G.extra = false; G.selEx = null;
+  G.cfg = cfg;
+  G.st = VE.newGame({ level: cfg.level, nPer: cfg.nPer, help: G.help, child: cfg.child, first: cfg.child === 1 ? 1 : 0, rng: Math.random, names: cfg.players.map(p => p.name) });
+  for (const k in V) delete V[k];
+  G.st.explorers.forEach(ensureV);
+  const slots = groupSlots(); G.st.explorers.forEach(e => { const s = slots[e.id]; Object.assign(V[e.id], { x: s[0], y: s[1], sc: s[2] }); });
+  P = []; G.lava = null; G.shock = null; G.bolt = null; G.eru = null; G.faceFx = null; G.dragon = null; G.geyserFx = null; G.sky = 0; G.wakeEyes = 0; G.lookAt = null; G.markers = []; G.targets = [];
+  AU.rumble(false); AU.heartbeat(false);
+  $('#setup').hidden = true; $('#winScreen').hidden = true; $('#settings').hidden = true;
+  $('#tools').hidden = false;
+  panels.forEach(p => { p._built = false; });
+  renderPanels(); layoutHud();
+  gameLoop(gameToken);
+}
+
+/* ---------------- מסך פתיחה ---------------- */
+let SETUP = safeLS.get('volcano-setup') || null;
+function defaultSetup() {
+  return { level: 1, nPer: 2, child: -1, players: [{ type: 'hat', color: TEAM[0].c, name: '' }, { type: 'astro', color: TEAM[1].c, name: '' }] };
+}
+function validSetup(s) {
+  return s && s.players && s.players.length === 2 && s.players.every(p => TYPES.includes(p.type) && TEAM.some(t => t.c === p.color)) && [1, 2].includes(s.level) && s.players[0].color !== s.players[1].color;
+}
+if (!validSetup(SETUP)) SETUP = defaultSetup();
+function renderSetup() {
+  G.phase = 'setup';
+  const el = $('#setup'); el.hidden = false;
+  const pc = p => `
+    <div class="pcard" data-p="${p}">
+      <canvas class="preview"></canvas>
+      <input type="text" id="name${p}" maxlength="12" placeholder="שם" value="${(SETUP.players[p].name || '').replace(/"/g, '&quot;')}" autocomplete="off">
+      <div class="grid6">${TYPES.map(t => `<button class="typeb${SETUP.players[p].type === t ? ' sel' : ''}" data-type="${t}" aria-label="דמות"><canvas></canvas></button>`).join('')}</div>
+      <div class="colors">${TEAM.map(t => `<button class="colb${SETUP.players[p].color === t.c ? ' sel' : ''}" data-col="${t.c}" style="background:${t.c}" ${SETUP.players[1 - p].color === t.c ? 'disabled' : ''} aria-label="צבע"></button>`).join('')}</div>
+      <button class="starb${SETUP.child === p ? ' on' : ''}" data-star="1" aria-label="ילד">⭐</button>
+    </div>`;
+  el.innerHTML = `<div class="setup">
+    <h1 class="title">הר הגעש</h1>
+    ${pc(0)}
+    <div class="mid">
+      <div class="opt">
+        <button class="optb lv1${SETUP.level === 1 ? ' sel' : ''}" data-level="1"><span class="ic">🌋</span>רגיל<small>ההר מתפרץ בהפתעה</small></button>
+        <button class="optb lv2${SETUP.level === 2 ? ' sel' : ''}" data-level="2"><span class="ic">🌡️</span>מתקדם<small>רואים איזה נהר מתחמם</small></button>
+      </div>
+      <button class="startb" id="startBtn">▶</button>
+    </div>
+    ${pc(1)}
+  </div>`;
+  el.querySelectorAll('.pcard').forEach(card => {
+    const p = +card.dataset.p;
+    card.querySelectorAll('.typeb').forEach(b => b.onclick = () => { AU.init(); AU.tap(); SETUP.players[p].type = b.dataset.type; renderSetup(); });
+    card.querySelectorAll('.colb').forEach(b => b.onclick = () => { if (b.disabled) return; AU.init(); AU.tap(); SETUP.players[p].color = b.dataset.col; renderSetup(); });
+    card.querySelector('.starb').onclick = () => { AU.init(); AU.tap(); SETUP.child = SETUP.child === p ? -1 : p; renderSetup(); };
+    card.querySelector('input').oninput = ev => { SETUP.players[p].name = ev.target.value.slice(0, 12); };
+  });
+  el.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { AU.init(); AU.tap(); SETUP.level = +b.dataset.level; renderSetup(); });
+  $('#startBtn').onclick = () => {
+    AU.init(); AU.tap();
+    safeLS.set('volcano-setup', SETUP);
+    startGame(JSON.parse(JSON.stringify(SETUP)));
+  };
+  requestAnimationFrame(setupTick);
+}
+function setupTick() {
+  const el = $('#setup'); if (el.hidden) return;
+  el.querySelectorAll('.pcard').forEach(card => {
+    const p = +card.dataset.p, pl = SETUP.players[p];
+    portrait(card.querySelector('.preview'), pl.type, pl.color, { happy: true, arms: Math.max(0, Math.sin(now() / 300 + p)) * .7 });
+    if (!card._thumbs || card._thumbs !== pl.color) {
+      card.querySelectorAll('.typeb canvas').forEach((cnv, i) => portrait(cnv, TYPES[i], pl.color, { blink: false }));
+      card._thumbs = pl.color;
+    }
+  });
+}
+
+/* ---------------- הגדרות (לחיצה ארוכה) ---------------- */
+const gear = $('#tGear'); let gearTimer = null, gearStart = 0;
+function gearRing(p) { $('#gearRing').setAttribute('stroke-dashoffset', 188.5 * (1 - p)); }
+gear.addEventListener('pointerdown', ev => {
+  AU.init(); gearStart = now();
+  clearInterval(gearTimer);
+  gearTimer = setInterval(() => { const p = (now() - gearStart) / 800; gearRing(Math.min(1, p)); if (p >= 1) { clearInterval(gearTimer); gearRing(0); openSettings(); } }, 30);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(k => gear.addEventListener(k, () => { clearInterval(gearTimer); gearRing(0); }));
+gear.addEventListener('contextmenu', e => e.preventDefault());
+function openSettings() {
+  const el = $('#settings'); el.hidden = false;
+  const s = G.cfg || SETUP;
+  const draft = { level: s.level, nPer: s.nPer };
+  const sw = (id, on) => `<button class="sw${on ? ' on' : ''}" id="${id}" aria-label="מתג"></button>`;
+  el.innerHTML = `<div class="sheet">
+    <h2>⚙️</h2>
+    <div class="row"><span>🌋 סוג משחק</span><div class="opt"><button class="optb lv1${draft.level === 1 ? ' sel' : ''}" data-l="1">רגיל</button><button class="optb lv2${draft.level === 2 ? ' sel' : ''}" data-l="2">🌡️ מתקדם</button></div></div>
+    <div class="row"><span>🕊️ מצב עדין</span>${sw('swGentle', G.gentle)}</div>
+    <div class="row"><span>⭐ עזרה לילד</span>${sw('swHelp', G.help)}</div>
+    <div class="row"><span>⭐ מי הילד</span><div class="opt"><button class="optb${(G.cfg || SETUP).child === 0 ? ' sel' : ''}" data-c="0"><canvas width="40" height="40" style="width:40px;height:40px"></canvas></button><button class="optb${(G.cfg || SETUP).child === 1 ? ' sel' : ''}" data-c="1"><canvas width="40" height="40" style="width:40px;height:40px"></canvas></button><button class="optb${(G.cfg || SETUP).child === -1 ? ' sel' : ''}" data-c="-1">✕</button></div></div>
+    <div class="row"><span>🔊 עוצמה</span><input type="range" id="vol" min="0" max="1" step=".05" value="${AU.vol}"></div>
+    <div class="sheetbtns">
+      <button class="bigb green" id="sClose">✓</button>
+      <button class="bigb orange" id="sRestart">🔄 משחק חדש</button>
+      <button class="bigb gray" id="sHome">🏠</button>
+    </div></div>`;
+  const cfgSrc = G.cfg || SETUP;
+  el.querySelectorAll('[data-c] canvas').forEach((cnv, i) => portrait(cnv, cfgSrc.players[i].type, cfgSrc.players[i].color));
+  el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { draft.level = +b.dataset.l; el.querySelectorAll('[data-l]').forEach(x => x.classList.toggle('sel', x === b)); });
+  el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { draft.nPer = +b.dataset.n; el.querySelectorAll('[data-n]').forEach(x => x.classList.toggle('sel', x === b)); });
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    const c = +b.dataset.c; SETUP.child = c; if (G.cfg) G.cfg.child = c;
+    if (G.st) G.st.players.forEach((p, i) => p.isChild = i === c);
+    el.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('sel', x === b)); renderPanels(); saveSettings();
+  });
+  $('#swGentle').onclick = ev => { G.gentle = !G.gentle; ev.currentTarget.classList.toggle('on', G.gentle); saveSettings(); };
+  $('#swHelp').onclick = ev => { G.help = !G.help; if (G.st) G.st.help = G.help; ev.currentTarget.classList.toggle('on', G.help); saveSettings(); };
+  $('#vol').oninput = ev => { AU.vol = +ev.target.value; AU.applyVol(); saveSettings(); };
+  $('#sClose').onclick = () => {
+    el.hidden = true;
+    if (G.cfg && (draft.level !== G.cfg.level || draft.nPer !== G.cfg.nPer)) { SETUP.level = draft.level; SETUP.nPer = draft.nPer; safeLS.set('volcano-setup', SETUP); }
+  };
+  $('#sRestart').onclick = () => {
+    el.hidden = true; SETUP.level = draft.level; SETUP.nPer = draft.nPer; safeLS.set('volcano-setup', SETUP);
+    const cfg = JSON.parse(JSON.stringify(G.cfg || SETUP)); cfg.level = draft.level; cfg.nPer = draft.nPer; cfg.child = SETUP.child;
+    startGame(cfg);
+  };
+  $('#sHome').onclick = () => { el.hidden = true; goHome(); };
+}
+function saveSettings() { safeLS.set('volcano-settings', { gentle: G.gentle, help: G.help, vol: AU.vol, on: AU.on, lite: !!G.lite, liteChosen: !!G.liteChosen }); }
+(function loadSettings() { const s = safeLS.get('volcano-settings'); if (s) { G.gentle = !!s.gentle; G.help = s.help !== false; AU.vol = typeof s.vol === 'number' ? s.vol : .8; AU.on = s.on !== false; G.lite = !!s.lite; G.liteChosen = !!s.liteChosen; } document.body.classList.toggle('lite', !!G.lite); })();
+function goHome() {
+  gameToken++; G.st = null; G.cfg = null; G.waitRes = null; setZone(''); AU.rumble(false); AU.heartbeat(false);
+  panels.forEach(p => p.hidden = true); $('#tools').hidden = true; $('#winScreen').hidden = true; $('#edge').hidden = true;
+  G.sky = 0; G.wakeEyes = 0; G.lava = null; G.dragon = null;
+  renderSetup();
+}
+
+/* ---------------- ניצחון ---------------- */
+function showWin() {
+  const st = G.st, w = st.winner, pl = G.cfg.players[w];
+  const el = $('#winScreen'); el.hidden = false;
+  el.innerHTML = `
+    <div class="trophy">🏆</div>
+    <canvas class="wport"></canvas>
+    ${pl.name ? `<div class="wname">${escapeHtml(pl.name)}</div>` : ''}
+    <div class="sheetbtns"><button class="bigb green" id="wAgain">🔄</button><button class="bigb gray" id="wHome">🏠</button></div>`;
+  requestAnimationFrame(() => {
+    portrait(el.querySelector('.wport'), pl.type, pl.color, { crown: true, happyEyes: true, happy: true, arms: 1 });
+  });
+  const fw = setInterval(() => { if (el.hidden) return clearInterval(fw); firework(rand(200, 1400), rand(60, 400)); }, 700);
+  $('#wAgain').onclick = () => { clearInterval(fw); startGame(JSON.parse(JSON.stringify(G.cfg))); };
+  $('#wHome').onclick = () => { clearInterval(fw); goHome(); };
+}
+function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ---------------- כפתורים ---------------- */
+$('#tSound').onclick = () => { AU.init(); AU.on = !AU.on; AU.applyVol(); $('#tSound').textContent = AU.on ? '🔊' : '🔇'; saveSettings(); };
+$('#tSound').textContent = AU.on ? '🔊' : '🔇';
+$('#tLite').onclick = () => setLite(!G.lite, true);
+$('#tLite').classList.toggle('on', !!G.lite);
+const fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+if (!fsOK) $('#tFull').hidden = true;
+$('#tFull').onclick = () => {
+  const d = document, el = d.documentElement;
+  try {
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => { }); }
+  } catch (e) { }
+};
+let newConfirm = null;
+$('#tNew').onclick = () => {
+  AU.init();
+  const b = $('#tNew');
+  if (newConfirm) { clearTimeout(newConfirm); newConfirm = null; b.classList.remove('confirm'); b.textContent = '🔄'; startGame(JSON.parse(JSON.stringify(G.cfg || SETUP))); return; }
+  b.classList.add('confirm'); b.textContent = '✓'; AU.tap();
+  newConfirm = setTimeout(() => { newConfirm = null; b.classList.remove('confirm'); b.textContent = '🔄'; }, 3000);
+};
+document.addEventListener('pointerdown', () => AU.init(), { once: true });
+window.addEventListener('resize', () => { clearTimeout(layout.t); layout.t = setTimeout(() => { layout(); renderPanels(); if (WH.canvas) drawWheel(); }, 80); });
+
+/* ---------------- בדיקות ---------------- */
+window.__VG = {
+  G, V, VE, get state() { return G.st; }, get phase() { return G.phase; },
+  force(cards) { G.forced.push(...cards); }, forceColor(c) { G.forcedColor = c; },
+  setTS(x) { G.ts = x; }, setAuto(b) { G.auto = b; if (b && G.waitRes) autoAct(G.waitRes.kind); },
+  start(cfg) { startGame(Object.assign(defaultSetup(), cfg || {})); },
+  tryInput, locXY, wx, wy, get S() { return S; }, groupSlots,
+  markerScreen() { return G.markers.map(m => { const [x, y] = locXY(m.dest); return { x: wx(x), y: wy(y), ex: m.ex, climb: m.climb, dest: m.dest }; }); },
+  exScreen(id) { const v = V[id]; return { x: wx(v.x), y: wy(v.y - 28) }; },
+  geometryCheck() {
+    const bad = [];
+    for (let i = 1; i < B.L; i++) {
+      const [x, y] = TILE[i];
+      for (const c of VE.COLORS) {
+        const cr = CRACKS[c]; let md = 1e9; for (const p of cr.pts) md = Math.min(md, Math.hypot(p[0] - x, p[1] - y));
+        const onIt = B.crack[i] === c;
+        if (onIt && md > 14) bad.push(`משבצת ${i} לא על הסדק ${c} (${md | 0})`);
+        if (!onIt && md < 40) bad.push(`משבצת ${i} קרובה לסדק ${c} (${md | 0})`);
+      }
+      for (let j = i + 1; j <= B.L; j++) { const d = Math.hypot(TILE[j][0] - x, TILE[j][1] - y); if (d < 2 * TR + 6) bad.push(`משבצות ${i},${j} צפופות (${d | 0})`); }
+    }
+    for (const j of B.ladders) LADPOS[j].forEach(([x, y], k) => {
+      for (let i = 1; i <= B.L; i++) { const d = Math.hypot(TILE[i][0] - x, TILE[i][1] - y); if (d < TR + 20) bad.push(`אבן ${j}/${k} נוגעת במשבצת ${i} (${d | 0})`); }
+      if (k) { const [px, py] = LADPOS[j][k - 1], d = Math.hypot(px - x, py - y); if (d < 42) bad.push(`אבנים ${j}/${k} צפופות (${d | 0})`); }
+    });
+    return bad;
+  }
+};
+
+/* ---------------- התחלה ---------------- */
+layout();
+renderSetup();
+requestAnimationFrame(frame);
+
+</script>
+
+</body></html>
