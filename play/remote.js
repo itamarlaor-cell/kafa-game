@@ -5,7 +5,8 @@
 'use strict';
 const Q=new URLSearchParams(location.search);
 const SIG=Q.get('sig');                       // שרת היכרות מקומי לבדיקות בלבד
-let ICE=null,linkKey='';
+let ICE=null,linkKey='',HCT=new Set(),HICE='';
+function hrep(o){try{o.turn=(ICE||[]).some(x=>x.username)?1:0;o.side='host';fetch('https://games-relay.itamarlaor-587.workers.dev/?j='+encodeURIComponent(JSON.stringify(o)),{cache:'no-store'}).catch(()=>{});}catch(e){}}
 const OUT_W=1280, FPS=30, BITRATE=2000000;
 
 /* ---------- צלילים: כל מה שמתנגן במשחק נשלח גם לילד ---------- */
@@ -157,7 +158,9 @@ async function connectPeer(tries){
   peer.on('disconnected',()=>{if(state!=='off'){setState(conn&&conn.open?'live':'retry');setTimeout(()=>{try{if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();}catch(e){}},1500);}});
   peer.on('connection',c=>{
     if(conn&&conn.open&&conn.peer!==c.peer){try{conn.close();}catch(e){}}
-    conn=c;if(state!=='live'&&state!=='joining'&&state!=='stuck'){setState('joining');joinT=performance.now();clearTimeout(joinTO);joinTO=setTimeout(()=>{if(state==='joining')setState('stuck');},25000);}
+    conn=c;
+    try{const pc=c.peerConnection;if(pc){pc.addEventListener('icecandidate',e=>{if(e.candidate)HCT.add(e.candidate.type);});pc.addEventListener('iceconnectionstatechange',()=>{HICE=pc.iceConnectionState;});}}catch(e){}
+    if(state!=='live'&&state!=='joining'&&state!=='stuck'){setState('joining');joinT=performance.now();clearTimeout(joinTO);joinTO=setTimeout(()=>{if(state==='joining'){setState('stuck');hrep({ev:'stuck',cand:[...HCT].join(','),ice:HICE});}},25000);}
     c.on('open',()=>{clearTimeout(joinTO);setState('live');startCall(c.peer);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);});
     c.on('data',onData);
     c.on('close',()=>{if(conn===c){conn=null;KID.t=0;if(state==='live'||state==='off')setState(state==='off'?'off':'waiting');}});
@@ -198,7 +201,7 @@ function endRoom(){
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','6');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','7');
   base.searchParams.set('r',room);
   if(SIG)base.searchParams.set('sig',SIG);
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
