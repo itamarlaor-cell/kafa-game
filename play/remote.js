@@ -5,8 +5,8 @@
 'use strict';
 const Q=new URLSearchParams(location.search);
 const SIG=Q.get('sig');                       // שרת היכרות מקומי לבדיקות בלבד
-const ICE=[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}];
-const OUT_W=1280, FPS=30, BITRATE=3000000;
+let ICE=null;
+const OUT_W=1280, FPS=30, BITRATE=2000000;
 
 /* ---------- צלילים: כל מה שמתנגן במשחק נשלח גם לילד ---------- */
 const AUD=new Map();                          // הקשר שמע -> יעד שידור
@@ -22,7 +22,7 @@ AudioNode.prototype.connect=function(dest,...rest){
 
 /* ---------- עזרים ---------- */
 function peerOpts(){
-  const o={config:{iceServers:ICE},debug:0};
+  const o={config:{iceServers:ICE,iceTransportPolicy:window.RP_NET&&RP_NET.forceRelay()?'relay':'all'},debug:0};
   if(SIG){const [h,p]=SIG.split(':');Object.assign(o,{host:h,port:+p||9000,path:'/',secure:false});}
   return o;
 }
@@ -144,8 +144,9 @@ function openRoom(){
   connectPeer(0);
 }
 function makeMarkOnce(){if(!mark)makeMark();}
-function connectPeer(tries){
+async function connectPeer(tries){
   setState('opening');
+  if(!ICE)ICE=window.RP_NET?await RP_NET.iceServers():[{urls:'stun:stun.l.google.com:19302'}];
   peer=new Peer('mpb-'+room,peerOpts());
   peer.on('open',()=>setState(conn&&conn.open?'live':'waiting'));
   peer.on('error',err=>{
@@ -155,7 +156,7 @@ function connectPeer(tries){
   peer.on('disconnected',()=>{if(state!=='off'){setState(conn&&conn.open?'live':'retry');setTimeout(()=>{try{if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();}catch(e){}},1500);}});
   peer.on('connection',c=>{
     if(conn&&conn.open&&conn.peer!==c.peer){try{conn.close();}catch(e){}}
-    conn=c;
+    conn=c;if(state!=='live')setState('joining');
     c.on('open',()=>{setState('live');startCall(c.peer);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);});
     c.on('data',onData);
     c.on('close',()=>{if(conn===c){conn=null;KID.t=0;setState(state==='off'?'off':'waiting');}});
@@ -199,6 +200,7 @@ function link(){
   const base=new URL('join.html',location.href);
   base.searchParams.set('r',room);
   if(SIG)base.searchParams.set('sig',SIG);
+  for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
   return base.href;
 }
 
@@ -228,7 +230,7 @@ function ui(){
 }
 function render(){
   if(!btn)return;
-  const map={off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
+  const map={off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],joining:['#f5b301','הילד מתחבר…'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
   const [c,t]=map[state]||map.off;
   stTxt.textContent='';const d=el('span');d.className='rp-dot';d.style.background=c;stTxt.append(d,document.createTextNode(t+(state==='live'&&latency?`  ·  השהיה ${(latency/1000).toFixed(2)} שנ׳`:'')));
   linkTxt.value=room?link():'';
