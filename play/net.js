@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 const Q=new URLSearchParams(location.search);
-const TURN_URL=''; // ימולא אחרי הקמת שרת הממסר
+const TURN_URL='https://games-relay.itamarlaor-587.workers.dev/'; // שרת קטן בקלאודפלר שנותן כניסה לשרת הממסר
 const STUN=[{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.l.google.com:19302'}];
 async function fetchTurn(){
   if(!TURN_URL)return [];

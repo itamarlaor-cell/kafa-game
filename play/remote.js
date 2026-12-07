@@ -197,7 +197,7 @@ function endRoom(){
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','4');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','5');
   base.searchParams.set('r',room);
   if(SIG)base.searchParams.set('sig',SIG);
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
