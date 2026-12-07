@@ -46,6 +46,7 @@ async function gather(servers,policy,ms){
     else{const t=await gather(ice,'relay',7000);res.relay=t.length>0;f(res.relay,t.join(', ')||'none');}}catch(e){res.relay=false;f(false,e.message);}
   const s=document.getElementById('sum');
   s.textContent=(res.sig&&res.relay)?'הכול תקין ✓ החיבור אמור לעבוד מהרשת הזאת.':'נמצאה חסימה ברשת הזאת. שלחו צילום מסך של הדף הזה.';
+  try{fetch('https://games-relay.itamarlaor-587.workers.dev/?report='+['sig','worker','direct','relay'].map(k=>k+(res[k]?1:0)).join('-'),{cache:'no-store'}).catch(()=>{});}catch(e){}
   s.textContent+='  ·  '+navigator.userAgent.replace(/^Mozilla\/5\.0 /,'').slice(0,80);
 })();
 </script>
