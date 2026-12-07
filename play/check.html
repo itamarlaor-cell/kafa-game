@@ -18,7 +18,7 @@ small{display:block;font-size:14px;opacity:.7;font-weight:400;direction:ltr;text
 <h1>בדיקת חיבור — צלמו את המסך הזה כשהבדיקה מסתיימת</h1>
 <div id="list"></div>
 <div id="sum">בודק…</div>
-<script src="net.js?v=7"></script>
+<script src="net.js?v=8"></script>
 <script>
 'use strict';
 const L=document.getElementById('list');
@@ -35,7 +35,7 @@ async function gather(servers,policy,ms){
 (async()=>{
   const res={};
   let f=row('1. שרת ההיכרות');
-  try{const r=await timed(fetch('https://0.peerjs.com/peerjs/id?ts='+Date.now(),{cache:'no-store'}),6000);res.sig=r.ok;f(r.ok,'0.peerjs.com '+r.status);}catch(e){res.sig=false;f(false,'0.peerjs.com '+e.message);}
+  try{const r=await timed(fetch('https://games-relay.itamarlaor-587.workers.dev/sig?room=checkroom&me=kid&after=-1',{cache:'no-store'}),6000);res.sig=r.ok;f(r.ok,'sig '+r.status);}catch(e){res.sig=false;f(false,'sig '+e.message);}
   f=row('2. הכתובת של שרת הממסר');
   try{const r=await timed(fetch('https://games-relay.itamarlaor-587.workers.dev/',{cache:'no-store'}),6000);res.worker=r.ok;f(r.ok,'workers.dev '+r.status);}catch(e){res.worker=false;f(false,'workers.dev '+e.message);}
   f=row('3. חיבור ישיר');
@@ -44,11 +44,9 @@ async function gather(servers,policy,ms){
   try{const ice=(await RP_NET.iceServers()).filter(s=>s.username);
     if(!ice.length){res.relay=false;f(false,'no credentials');}
     else{const t=await gather(ice,'relay',7000);res.relay=t.length>0;f(res.relay,t.join(', ')||'none');}}catch(e){res.relay=false;f(false,e.message);}
-  f=row('5. חיבור רציף לשרת ההיכרות');
-  try{res.ws=await timed(new Promise((ok,bad)=>{const w=new WebSocket('wss://0.peerjs.com/peerjs?key=peerjs&id=chk'+Math.random().toString(36).slice(2,10)+'&token=t'+Date.now());w.onmessage=m=>{w.close();ok(true);};w.onerror=()=>bad(new Error('ws error'));w.onclose=e=>bad(new Error('closed '+e.code));}),7000);f(true,'websocket ok');}catch(e){res.ws=false;f(false,'websocket '+e.message);}
   const s=document.getElementById('sum');
-  s.textContent=(res.sig&&res.relay&&res.ws)?'הכול תקין ✓ החיבור אמור לעבוד מהרשת הזאת.':'נמצאה חסימה ברשת הזאת. שלחו צילום מסך של הדף הזה.';
-  try{fetch('https://games-relay.itamarlaor-587.workers.dev/?report='+['sig','worker','direct','relay','ws'].map(k=>k+(res[k]?1:0)).join('-'),{cache:'no-store'}).catch(()=>{});}catch(e){}
+  s.textContent=(res.sig&&res.relay)?'הכול תקין ✓ החיבור אמור לעבוד מהרשת הזאת.':'נמצאה חסימה ברשת הזאת. שלחו צילום מסך של הדף הזה.';
+  try{fetch('https://games-relay.itamarlaor-587.workers.dev/?report='+['sig','worker','direct','relay'].map(k=>k+(res[k]?1:0)).join('-'),{cache:'no-store'}).catch(()=>{});}catch(e){}
   s.textContent+='  ·  '+navigator.userAgent.replace(/^Mozilla\/5\.0 /,'').slice(0,80);
 })();
 </script>
