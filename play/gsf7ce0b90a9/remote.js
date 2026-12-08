@@ -1,0 +1,373 @@
+/* משחק משותף בקישור — צד המטפל.
+   מוסיפים לכל משחק שורה אחת לפני הקוד של המשחק:  <script src="remote.js"></script>
+   המשחק משודר כוידאו לילד, והלחיצות של הילד מגיעות למשחק כאילו המטפל לחץ. */
+(function(){
+'use strict';
+const Q=new URLSearchParams(location.search);
+const SIG=Q.get('sig');                       // שרת היכרות מקומי לבדיקות בלבד
+const CS=document.currentScript;
+// tab = משתפים את כל הלשונית (רואים הכול, גם כפתורים וחלונות). canvas = רק הציור של המשחק, בלי חלון אישור
+let MODE=(Q.get('rpmode')||(CS&&CS.dataset&&CS.dataset.mode)||'tab');
+let capMode='';                               // מה שבפועל עובד עכשיו
+let tabAudio=false;
+let ICE=null,linkKey='',HCT=new Set(),HICE='';
+function hrep(o){try{o.turn=(ICE||[]).some(x=>x.username)?1:0;o.side='host';fetch('https://games-relay.itamarlaor-587.workers.dev/?j='+encodeURIComponent(JSON.stringify(o)),{cache:'no-store'}).catch(()=>{});}catch(e){}}
+const OUT_W=1280, FPS=30, BITRATE=2000000;
+
+/* ---------- צלילים: כל מה שמתנגן במשחק נשלח גם לילד ---------- */
+const AUD=new Map();                          // הקשר שמע -> יעד שידור
+const origConnect=AudioNode.prototype.connect;
+function sinkFor(ctx){let d=AUD.get(ctx);if(!d){try{d=ctx.createMediaStreamDestination();AUD.set(ctx,d);}catch(e){return null;}
+  // צליל חדש נוצר אחרי שהילד כבר מחובר: מחדשים את השידור כדי שיכלול אותו
+  setTimeout(()=>{try{if(window.RemotePlay&&window.RemotePlay._renew)window.RemotePlay._renew();}catch(e){}},50);}return d;}
+AudioNode.prototype.connect=function(dest,...rest){
+  const r=origConnect.call(this,dest,...rest);
+  try{if(dest instanceof AudioDestinationNode){const s=sinkFor(dest.context);if(s)origConnect.call(this,s);}}catch(e){}
+  return r;
+};
+
+/* ---------- עזרים ---------- */
+function peerOpts(){
+  const o={config:{iceServers:ICE,iceTransportPolicy:window.RP_NET&&RP_NET.forceRelay()?'relay':'all'},debug:0};
+  if(SIG){const [h,p]=SIG.split(':');Object.assign(o,{host:h,port:+p||9000,path:'/',secure:false});}
+  return o;
+}
+function rid(){const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';const b=crypto.getRandomValues(new Uint8Array(6));for(const x of b)s+=a[x%a.length];return s;}
+function el(t,css,txt){const e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e;}
+
+/* ---------- אזור המשחק: הקנבס הגדול ביותר וכל מה שמעליו ---------- */
+function region(){
+  if(capMode==='tab')return{left:0,top:0,width:innerWidth,height:innerHeight,right:innerWidth,bottom:innerHeight};
+  let best=null,ba=0;
+  for(const c of document.querySelectorAll('canvas')){if(c===comp||c===mark)continue;const r=c.getBoundingClientRect();const a=r.width*r.height;if(a>ba){ba=a;best=r;}}
+  return best;
+}
+
+/* ---------- ציור משולב לשידור ---------- */
+let comp=null,cctx=null,mark=null,mctx=null,stream=null,raf=0,lastDraw=0;
+const ME={x:-1,y:-1,t:0}, KID={x:-1,y:-1,t:0,down:false,taps:[]};
+function startComposite(){
+  const r=region(); if(!r) return null;
+  comp=document.createElement('canvas');
+  comp.width=OUT_W; comp.height=Math.round(OUT_W*r.height/r.width/2)*2;
+  cctx=comp.getContext('2d');
+  const loop=()=>{
+    raf=requestAnimationFrame(loop);
+    const tn=performance.now(); if(tn-lastDraw<1000/FPS-4) return; lastDraw=tn;
+    const R=region(); if(!R) return;
+    const sx=comp.width/R.width, sy=comp.height/R.height;
+    cctx.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';
+    cctx.fillRect(0,0,comp.width,comp.height);
+    for(const c of document.querySelectorAll('canvas')){
+      if(c===comp||c===mark)continue;
+      const q=c.getBoundingClientRect(); if(q.width<2||q.height<2)continue;
+      if(getComputedStyle(c).display==='none'||getComputedStyle(c).visibility==='hidden')continue;
+      try{cctx.drawImage(c,(q.left-R.left)*sx,(q.top-R.top)*sy,q.width*sx,q.height*sy);}catch(e){}
+    }
+    // תיבות טקסט (למשל שם) מצוירות גם הן, כדי שהילד יראה אותן
+    for(const inp of document.querySelectorAll('input,textarea')){
+      const cs=getComputedStyle(inp);if(cs.display==='none'||cs.visibility==='hidden'||inp.type==='hidden')continue;
+      if(inp.closest('.rp-p'))continue;
+      const q=inp.getBoundingClientRect();if(q.width<4||q.height<4)continue;
+      const x=(q.left-R.left)*sx,y=(q.top-R.top)*sy,w=q.width*sx,h=q.height*sy,rad=Math.min(h/2,(parseFloat(cs.borderTopLeftRadius)||0)*sy);
+      const bw=(parseFloat(cs.borderTopWidth)||0)*sy;
+      cctx.save();cctx.beginPath();cctx.roundRect?cctx.roundRect(x,y,w,h,rad):cctx.rect(x,y,w,h);
+      cctx.fillStyle=cs.backgroundColor;cctx.fill();if(bw){cctx.lineWidth=bw;cctx.strokeStyle=cs.borderTopColor;cctx.stroke();}
+      const txt=inp.value||inp.placeholder||'';const fsz=(parseFloat(cs.fontSize)||16)*sy;
+      cctx.font=cs.fontWeight+' '+fsz+'px '+cs.fontFamily;cctx.fillStyle=inp.value?cs.color:'#c9a9b6';cctx.textAlign='center';cctx.textBaseline='middle';cctx.direction='rtl';
+      cctx.fillText(txt,x+w/2,y+h/2,w-2*bw-8);cctx.restore();
+    }
+    // הסמן של המטפל, כדי שהילד יראה לאן מצביעים
+    if(performance.now()-ME.t<4000&&ME.x>=R.left&&ME.x<=R.right&&ME.y>=R.top&&ME.y<=R.bottom){
+      const x=(ME.x-R.left)*sx,y=(ME.y-R.top)*sy;
+      cctx.save();cctx.globalAlpha=.85;cctx.lineWidth=5;cctx.strokeStyle='#fff';cctx.fillStyle='rgba(65,140,255,.55)';
+      cctx.beginPath();cctx.arc(x,y,16,0,7);cctx.fill();cctx.stroke();cctx.restore();
+    }
+    drawKidMark(R);
+  };
+  loop();
+  const vs=comp.captureStream(FPS);
+  const tracks=[...vs.getVideoTracks()];
+  try{tracks[0].contentHint='motion';}catch(e){}
+  for(const d of AUD.values())for(const t of d.stream.getAudioTracks())tracks.push(t);
+  return new MediaStream(tracks);
+}
+function ensureAudioTracks(){if(!stream||tabAudio)return;for(const d of AUD.values())for(const t of d.stream.getAudioTracks())if(!stream.getTrackById(t.id))stream.addTrack(t);}
+
+/* ---------- שיתוף הלשונית (כמו בזום, אבל רק המשחק) ---------- */
+async function startTab(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia)throw new Error('nosupport');
+  const ms=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'browser',frameRate:{ideal:FPS,max:FPS},width:{max:1920},height:{max:1080}},
+    audio:{suppressLocalAudioPlayback:false,echoCancellation:false,noiseSuppression:false,autoGainControl:false},
+    preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude',systemAudio:'exclude',monitorTypeSurfaces:'exclude'});
+  const vt=ms.getVideoTracks()[0];
+  const ds=vt&&vt.getSettings?vt.getSettings().displaySurface:'browser';
+  if(!vt||(ds&&ds!=='browser')){for(const t of ms.getTracks())t.stop();throw new Error('notab');}
+  try{vt.contentHint='motion';}catch(e){}
+  vt.addEventListener('ended',()=>{if(stream&&stream.getVideoTracks()[0]===vt&&state!=='off'){setState('paused');panel&&(panel.style.display='block');}});
+  tabAudio=ms.getAudioTracks().length>0;
+  const tracks=[vt,...ms.getAudioTracks()];
+  if(!tabAudio)for(const d of AUD.values())for(const t of d.stream.getAudioTracks())tracks.push(t);
+  return new MediaStream(tracks);
+}
+let markRaf=0;
+function markLoop(){cancelAnimationFrame(markRaf);const f=()=>{markRaf=requestAnimationFrame(f);if(capMode!=='tab')return;drawKidMark(region(),true);};f();}
+
+/* ---------- סימון של הילד על המסך של המטפל ---------- */
+function makeMark(){
+  mark=el('canvas','position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:99998');
+  document.body.appendChild(mark);mctx=mark.getContext('2d');
+}
+function drawKidMark(R,withMe){
+  if(!mark)return;
+  const w=innerWidth,h=innerHeight;if(mark.width!==w||mark.height!==h){mark.width=w;mark.height=h;}
+  mctx.clearRect(0,0,w,h);
+  const now=performance.now();
+  // בשיתוף לשונית הסמן של המטפל לא נראה בוידאו, אז מציירים עיגול כחול קטן כשהילד מחובר
+  if(withMe&&conn&&conn.open&&now-ME.t<4000){mctx.save();mctx.globalAlpha=.8;mctx.lineWidth=3;mctx.strokeStyle='#fff';mctx.fillStyle='rgba(65,140,255,.45)';mctx.beginPath();mctx.arc(ME.x,ME.y,11,0,7);mctx.fill();mctx.stroke();mctx.restore();}
+  KID.taps=KID.taps.filter(t=>now-t.t<600);
+  for(const t of KID.taps){const k=(now-t.t)/600;mctx.save();mctx.globalAlpha=1-k;mctx.lineWidth=6;mctx.strokeStyle='#ff8a00';mctx.beginPath();mctx.arc(t.x,t.y,18+40*k,0,7);mctx.stroke();mctx.restore();}
+  if(now-KID.t<4000&&KID.x>=0){
+    mctx.save();mctx.lineWidth=5;mctx.strokeStyle='#fff';mctx.fillStyle=KID.down?'rgba(255,138,0,.85)':'rgba(255,138,0,.55)';
+    mctx.beginPath();mctx.arc(KID.x,KID.y,KID.down?20:16,0,7);mctx.fill();mctx.stroke();mctx.restore();
+  }
+}
+addEventListener('pointermove',e=>{if(e.isTrusted){ME.x=e.clientX;ME.y=e.clientY;ME.t=performance.now();}},true);
+addEventListener('pointerdown',e=>{if(e.isTrusted){ME.x=e.clientX;ME.y=e.clientY;ME.t=performance.now();}},true);
+
+/* ---------- הלחיצות של הילד נכנסות למשחק ---------- */
+let kidTarget=null,kidCap=null;
+// משחקים שתופסים את האצבע (גרירה) — עבור האצבע של הילד מדמים את זה בעצמנו
+const KID_PID=77,oSet=Element.prototype.setPointerCapture,oRel=Element.prototype.releasePointerCapture,oHas=Element.prototype.hasPointerCapture;
+Element.prototype.setPointerCapture=function(id){if(id===KID_PID){kidCap=this;return;}return oSet.call(this,id);};
+Element.prototype.releasePointerCapture=function(id){if(id===KID_PID){if(kidCap===this)kidCap=null;return;}return oRel.call(this,id);};
+Element.prototype.hasPointerCapture=function(id){if(id===KID_PID)return kidCap===this;return oHas.call(this,id);};
+function ours(t){return !!(t&&t.closest&&t.closest('.rp-b,.rp-p'));}
+function fire(type,x,y){
+  const R=region();if(!R)return;
+  const cx=R.left+x*R.width, cy=R.top+y*R.height;
+  KID.x=cx;KID.y=cy;KID.t=performance.now();
+  const hit=document.elementFromPoint(cx,cy);
+  let t=(kidCap&&kidCap.isConnected)?kidCap:((type==='m'&&kidTarget&&KID.down)?kidTarget:hit);
+  if(!t)return;
+  if(type==='d'&&ours(t))return;               // הילד לא יכול ללחוץ על הכפתורים של המטפל
+  if(type!=='d'&&ours(t)&&!kidTarget)return;
+  const base={bubbles:true,cancelable:true,composed:true,clientX:cx,clientY:cy,screenX:cx,screenY:cy,pointerId:KID_PID,pointerType:'mouse',isPrimary:false,view:window};
+  if(type==='d'){
+    kidCap=null;
+    kidTarget=t;KID.down=true;KID.taps.push({x:cx,y:cy,t:performance.now()});
+    t.dispatchEvent(new PointerEvent('pointerdown',{...base,button:0,buttons:1}));
+    t.dispatchEvent(new MouseEvent('mousedown',{...base,button:0,buttons:1}));
+    if(t.tagName==='INPUT'||t.tagName==='TEXTAREA'){try{t.focus();}catch(e){}}
+  }else if(type==='m'){
+    t.dispatchEvent(new PointerEvent('pointermove',{...base,button:-1,buttons:KID.down?1:0}));
+    t.dispatchEvent(new MouseEvent('mousemove',{...base,buttons:KID.down?1:0}));
+  }else if(type==='u'){
+    const down=kidTarget;KID.down=false;kidTarget=null;
+    t.dispatchEvent(new PointerEvent('pointerup',{...base,button:0,buttons:0}));
+    t.dispatchEvent(new MouseEvent('mouseup',{...base,button:0,buttons:0}));
+    const cap=kidCap;kidCap=null;
+    if(cap)try{cap.dispatchEvent(new PointerEvent('lostpointercapture',{...base}));}catch(e){}
+    const ct=hit||t;
+    if(down&&!ours(ct)&&(down===ct||down.contains(ct)||ct.contains(down)))ct.dispatchEvent(new MouseEvent('click',{...base,button:0}));
+    else if(down&&cap&&down===cap&&(cap===ct||cap.contains(ct)))cap.dispatchEvent(new MouseEvent('click',{...base,button:0}));
+  }
+}
+
+/* ---------- מקלדת של הילד ---------- */
+function isText(e){return e&&((e.tagName==='INPUT'&&!/^(button|checkbox|radio|range|color|file|submit|reset|image)$/i.test(e.type))||e.tagName==='TEXTAREA'||e.isContentEditable);}
+function typeInto(e,txt,del){
+  if(!isText(e)||e.readOnly||e.disabled)return;
+  if(e.isContentEditable){if(del)document.execCommand('delete');else document.execCommand('insertText',false,txt);return;}
+  let a=e.selectionStart,b=e.selectionEnd;if(a==null){a=b=e.value.length;}
+  let v=e.value;
+  if(del){if(a===b&&a>0)a--;v=v.slice(0,a)+v.slice(b);}else{v=v.slice(0,a)+txt+v.slice(b);a+=txt.length;}
+  if(!del&&e.maxLength>0&&v.length>e.maxLength)return;
+  const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');setter&&setter.set?setter.set.call(e,v):(e.value=v);
+  try{e.setSelectionRange(a,a);}catch(_){}
+  e.dispatchEvent(new InputEvent('input',{bubbles:true,data:del?null:txt,inputType:del?'deleteContentBackward':'insertText'}));
+}
+function keyIn(m){
+  const k=String(m.key||'').slice(0,20),code=String(m.code||'').slice(0,20);if(!k)return;
+  const ae=document.activeElement;
+  const tgt=ae&&ae!==document.body&&!ours(ae)?ae:document;
+  const o={key:k,code,bubbles:true,cancelable:true,composed:true,shiftKey:!!m.s,ctrlKey:false,altKey:false,metaKey:false,repeat:!!m.r};
+  if(m.e==='up'){tgt.dispatchEvent(new KeyboardEvent('keyup',o));return;}
+  const ok=tgt.dispatchEvent(new KeyboardEvent('keydown',o));
+  if(!ok)return;
+  if(k.length===1){tgt.dispatchEvent(new KeyboardEvent('keypress',o));typeInto(tgt,k,false);}
+  else if(k==='Backspace')typeInto(tgt,'',true);
+  else if(k==='Enter'&&tgt.tagName==='INPUT'&&tgt.form){try{tgt.form.requestSubmit();}catch(_){}}
+}
+function textIn(m){const e=document.activeElement;if(typeof m.s!=='string')return;if(m.del){for(let i=0;i<Math.min(50,+m.del||1);i++)typeInto(e,'',true);}else typeInto(e,m.s.slice(0,200),false);}
+let kbOn=false;
+function kbState(){const on=isText(document.activeElement)&&!ours(document.activeElement);if(on!==kbOn){kbOn=on;conn&&conn.send({t:'kb',on:on?1:0});}}
+addEventListener('focusin',()=>setTimeout(kbState,0),true);addEventListener('focusout',()=>setTimeout(kbState,0),true);
+
+/* ---------- חיבור ---------- */
+let sig=null,room=null,conn=null,pc=null,dc=null,kidSess='',hostSess='',latency=0,state='off',joinT=0,joinTO=0,candOut=[],candT=0,remoteSet=false,candIn=[];
+function setState(s){state=s;render();}
+setInterval(()=>{if(!sig)return;if(!sig.healthy&&state==='waiting')setState('retry');else if(sig.healthy&&state==='retry')setState(conn&&conn.open?'live':'waiting');},2000);
+let capBusy=false;
+async function getStream(){
+  if(MODE==='tab'){
+    try{const s=await startTab();capMode='tab';return s;}
+    catch(e){if(e&&e.name==='NotAllowedError'||e&&e.message==='notab'){capMode='';return null;}}
+  }
+  const s=startComposite();capMode=s?'canvas':'';return s;
+}
+async function openRoom(){
+  if(capBusy)return;
+  if(sig&&stream&&state!=='paused')return;
+  capBusy=true;
+  try{
+    if(!room){room=sessionStorage.getItem('rp-room')||rid();try{sessionStorage.setItem('rp-room',room);}catch(e){}}
+    if(!stream||state==='paused'){
+      const old=stream;
+      if(state==='off'||state==='paused'||state==='resume'||state==='nocap')setState('asking');
+      const s=await getStream();
+      if(!s){if(!sig)setState('nocap');else setState('paused');return;}
+      stream=s;
+      if(old&&old!==s){for(const t of old.getTracks())if(!s.getTrackById(t.id)&&t.kind==='video')t.stop();}
+      makeMarkOnce();if(capMode==='tab')markLoop();
+      if(pc&&conn&&conn.open){makeOffer(false);} // תמונה חדשה לילד שכבר מחובר
+    }
+    if(!sig)startSig();else setState(conn&&conn.open?'live':'waiting');
+  }finally{capBusy=false;}
+}
+function makeMarkOnce(){if(!mark)makeMark();}
+async function startSig(){
+  setState('opening');
+  if(!ICE)ICE=window.RP_NET?await RP_NET.iceServers():[{urls:'stun:stun.l.google.com:19302'}];
+  if(!linkKey&&window.RP_NET&&RP_NET.packForLink&&!Q.get('turn')&&!Q.get('noturn')){try{linkKey=await RP_NET.packForLink();}catch(e){}}
+  if(state==='off')return;
+  sig=RP_SIG.channel(room,'host',onSig);
+  setState(conn&&conn.open?'live':'waiting');
+}
+function onSig(m){
+  if(!m||typeof m!=='object'||state==='off')return;
+  if(m.t==='hello'&&typeof m.ks==='string'){
+    if(m.ks===kidSess&&dc&&dc.readyState==='open')return;
+    kidSess=m.ks;makeOffer(false);
+  }else if(m.t==='answer'&&m.hs===hostSess&&pc){
+    pc.setRemoteDescription({type:'answer',sdp:m.sdp}).then(()=>{remoteSet=true;for(const c of candIn.splice(0))pc.addIceCandidate(c).catch(()=>{});}).catch(()=>{});
+  }else if(m.t==='cand'&&m.hs===hostSess&&pc&&Array.isArray(m.c)){
+    for(const c of m.c){if(remoteSet)pc.addIceCandidate(c).catch(()=>{});else candIn.push(c);}
+  }else if(m.t==='again'&&m.ks===kidSess){makeOffer(false);}
+}
+function closePc(){try{dc&&dc.close();}catch(e){}try{pc&&pc.close();}catch(e){}pc=null;dc=null;conn=null;remoteSet=false;candIn=[];candOut=[];}
+async function makeOffer(reneg){
+  ensureAudioTracks();
+  if(!reneg||!pc){
+    closePc();
+    hostSess=rid();const my=hostSess,ks=kidSess;
+    pc=new RTCPeerConnection({iceServers:ICE,iceTransportPolicy:window.RP_NET&&RP_NET.forceRelay()?'relay':'all'});window.__pc=pc;
+    const p=pc;
+    for(const t of stream.getTracks())p.addTrack(t,stream);
+    dc=p.createDataChannel('d',{ordered:true});const d=dc;
+    conn={send:o=>{try{if(d.readyState==='open')d.send(JSON.stringify(o));}catch(e){}},get open(){return d.readyState==='open';},close(){try{d.close();}catch(e){}}};
+    d.onopen=()=>{if(pc!==p)return;clearTimeout(joinTO);kbOn=!kbOn;kbState();setState('live');sig&&sig.setFast(false);tune(p);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);};
+    d.onmessage=e=>{try{onData(JSON.parse(e.data));}catch(_){}};
+    d.onclose=()=>{if(pc!==p)return;conn=null;KID.t=0;sig&&sig.setFast(true);if(state==='live')setState('waiting');};
+    p.onicecandidate=e=>{if(pc!==p)return;if(e.candidate){HCT.add(e.candidate.type);candOut.push(e.candidate.toJSON());clearTimeout(candT);candT=setTimeout(()=>{if(pc!==p||!candOut.length)return;sig.send({t:'cand',hs:my,ks,c:candOut.splice(0)});},150);}};
+    p.oniceconnectionstatechange=()=>{HICE=p.iceConnectionState;};
+    if(state!=='live'&&state!=='joining'&&state!=='stuck'){setState('joining');clearTimeout(joinTO);joinTO=setTimeout(()=>{if(state==='joining'){setState('stuck');hrep({ev:'stuck',cand:[...HCT].join(','),ice:HICE});}},25000);}
+  }else{
+    for(const t of stream.getTracks())if(!pc.getSenders().some(s=>s.track===t))pc.addTrack(t,stream);
+  }
+  const p=pc,my=hostSess;
+  try{
+    const off=await p.createOffer();off.sdp=sdpBoost(off.sdp);
+    await p.setLocalDescription(off);
+    if(pc!==p)return;
+    sig.send({t:'offer',hs:my,ks:kidSess,sdp:p.localDescription.sdp});
+  }catch(e){}
+}
+function tune(p){
+  for(const s of p.getSenders()){if(s.track&&s.track.kind==='video'){const q=s.getParameters();if(!q.encodings||!q.encodings.length)q.encodings=[{}];q.encodings[0].maxBitrate=BITRATE;q.encodings[0].maxFramerate=FPS;q.degradationPreference='maintain-resolution';s.setParameters(q).catch(()=>{});}}
+}
+// מתחילים מאיכות גבוהה במקום לטפס לאט מאיכות נמוכה
+function sdpBoost(sdp){
+  return sdp.replace(/a=fmtp:(\d+) (.*)\r\n/g,(line,pt,params)=>{
+    if(!/x-google-start-bitrate/.test(params)&&new RegExp('a=rtpmap:'+pt+' (VP8|VP9|H264|AV1)/').test(sdp))return 'a=fmtp:'+pt+' '+params+';x-google-start-bitrate=2000;x-google-min-bitrate=600\r\n';
+    return line;
+  }).replace(/a=rtpmap:(\d+) VP8\/90000\r\n(?![\s\S]*a=fmtp:\1 )/g,(l,pt)=>l+'a=fmtp:'+pt+' x-google-start-bitrate=2000;x-google-min-bitrate=600\r\n');
+}
+function onData(m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='d'||m.t==='m'||m.t==='u'){if(typeof m.x==='number'&&typeof m.y==='number')fire(m.t,Math.min(1,Math.max(0,m.x)),Math.min(1,Math.max(0,m.y)));}
+  else if(m.t==='ping'){conn&&conn.send({t:'pong',s:m.s});}
+  else if(m.t==='lat'){latency=+m.v||0;render();}
+  else if(m.t==='again'){makeOffer(false);}
+  else if(m.t==='k'){keyIn(m);}
+  else if(m.t==='txt'){textIn(m);}
+}
+function endRoom(){
+  state='off';
+  try{conn&&conn.send({t:'bye'});}catch(e){}
+  try{sig&&sig.send({t:'bye',ks:kidSess});}catch(e){}
+  setTimeout(()=>{closePc();try{sig&&sig.stop();}catch(e){}sig=null;},150);
+  try{sessionStorage.removeItem('rp-room');}catch(e){}
+  room=null;KID.t=0;kidSess='';
+  if(raf){cancelAnimationFrame(raf);raf=0;}
+  cancelAnimationFrame(markRaf);
+  if(stream){for(const t of stream.getVideoTracks())t.stop();if(tabAudio)for(const t of stream.getAudioTracks())t.stop();stream=null;}
+  capMode='';tabAudio=false;
+  if(mark){mark.remove();mark=null;}
+  render();
+}
+function link(){
+  const base=new URL('join.html',location.href);base.searchParams.set('v','9');
+  base.searchParams.set('r',room);
+  for(const k of ['sigurl'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
+  for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
+  if(linkKey)base.searchParams.set('k',linkKey);
+  return base.href;
+}
+
+/* ---------- לוח קטן אצל המטפל ---------- */
+let btn,panel,stTxt,linkTxt,copyB,endB;
+function ui(){
+  const css=document.createElement('style');
+  css.textContent=`.rp-b{position:fixed;z-index:99999;left:10px;bottom:10px;font:700 15px "Noto Sans Hebrew",Arial,sans-serif;direction:rtl;border:0;border-radius:999px;padding:9px 16px;background:rgba(74,38,56,.82);color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.rp-b:hover{background:rgba(74,38,56,.95)}
+.rp-p{position:fixed;z-index:99999;left:10px;bottom:60px;width:310px;max-width:calc(100vw - 20px);box-sizing:border-box;background:#fffaf3;color:#4a2638;border-radius:18px;padding:14px;font:600 15px "Noto Sans Hebrew",Arial,sans-serif;direction:rtl;box-shadow:0 6px 24px rgba(0,0,0,.3);display:none}
+.rp-p input{width:100%;box-sizing:border-box;font:14px monospace;direction:ltr;padding:8px;border:2px solid #e2c9d4;border-radius:10px;margin:8px 0;user-select:text;-webkit-user-select:text}
+.rp-p button{font:700 15px "Noto Sans Hebrew",Arial,sans-serif;border:0;border-radius:12px;padding:9px 12px;cursor:pointer;margin-left:6px}
+.rp-c{background:#f2477a;color:#fff}.rp-e{background:#eee;color:#4a2638}
+.rp-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:6px;vertical-align:middle}`;
+  document.head.appendChild(css);
+  btn=el('button');btn.className='rp-b';btn.textContent='הזמן ילד';
+  btn.onclick=()=>{try{btn.blur();}catch(e){}if(state==='off'||state==='resume'||state==='paused'||state==='nocap'){panel.style.display='block';openRoom();render();return;}panel.style.display=panel.style.display==='block'?'none':'block';render();};
+  panel=el('div');panel.className='rp-p';
+  stTxt=el('div');linkTxt=el('input');linkTxt.readOnly=true;
+  copyB=el('button',null,'העתק קישור');copyB.className='rp-c';
+  copyB.onclick=async()=>{try{await navigator.clipboard.writeText(linkTxt.value);copyB.textContent='הועתק ✓';}catch(e){linkTxt.select();document.execCommand('copy');copyB.textContent='הועתק ✓';}setTimeout(()=>copyB.textContent='העתק קישור',1500);};
+  endB=el('button',null,'סיום שיתוף');endB.className='rp-e';
+  endB.onclick=()=>{endRoom();panel.style.display='none';};
+  panel.append(stTxt,linkTxt,copyB,endB);
+  document.body.append(btn,panel);
+  linkTxt.onclick=()=>linkTxt.select();
+}
+function render(){
+  if(!btn)return;
+  if(state==='stuck'&&panel)panel.style.display='block';
+  const map={asking:['#f5b301','בחלון שנפתח בדפדפן — לאשר את השיתוף של הלשונית הזאת'],nocap:['#e04848','השיתוף לא אושר, אז הילד לא יראה את המשחק. לוחצים שוב על "הזמן ילד" ומאשרים (עובד בכרום).'],resume:['#f5b301','לחץ על הכפתור למטה כדי להמשיך את השיתוף'],paused:['#e04848','השיתוף נעצר. לחץ על הכפתור למטה כדי להמשיך.'],off:['#bbb','לא משותף'],opening:['#f5b301','פותח חדר…'],waiting:['#f5b301','ממתין שהילד ייכנס לקישור'],live:['#2bb673','הילד מחובר'],joining:['#f5b301','הילד מתחבר…'],stuck:['#e04848','הילד לא מצליח להתחבר מהרשת שלו — כדאי לעבור לשיתוף מסך רגיל'],retry:['#e04848','החיבור נפל — מתחבר מחדש…']};
+  const [c,t]=map[state]||map.off;
+  stTxt.textContent='';const d=el('span');d.className='rp-dot';d.style.background=c;stTxt.append(d,document.createTextNode(t+(state==='live'&&latency?`  ·  השהיה ${(latency/1000).toFixed(2)} שנ׳`:'')));
+  linkTxt.value=room&&sig&&state!=='opening'?link():'';
+  const showLink=!!linkTxt.value;linkTxt.style.display=copyB.style.display=showLink?'':'none';
+  btn.textContent=state==='off'||state==='nocap'?'הזמן ילד':(state==='resume'||state==='paused'?'▶ המשך שיתוף':(state==='live'?'● ילד מחובר':'● שיתוף פתוח'));
+  btn.style.background=state==='live'?'rgba(43,150,100,.9)':'';
+}
+if(document.readyState==='loading')addEventListener('DOMContentLoaded',ui);else ui();
+
+// כשהמטפל מרענן, החדר נפתח מחדש עם אותו קוד והילד חוזר לבד
+addEventListener('load',()=>{if(!sessionStorage.getItem('rp-room'))return;
+  // שיתוף לשונית צריך לחיצה של המטפל אחרי רענון
+  if(MODE==='tab'){room=sessionStorage.getItem('rp-room');setTimeout(()=>{setState('resume');panel&&(panel.style.display='block');},300);}
+  else setTimeout(openRoom,300);});
+addEventListener('pagehide',()=>{try{pc&&pc.close();}catch(e){}});
+
+window.RemotePlay={open:openRoom,end:endRoom,get state(){return state;},get link(){return room?link():'';},get latency(){return latency;},_renew(){if(stream&&!tabAudio&&pc&&conn&&conn.open){makeOffer(true);}},get mode(){return capMode;}};
+})();

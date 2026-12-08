@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>משחק משותף</title>
+<style>
+:root{--bg:#2a1822;--ink:#fffaf3;--pink:#f2477a;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  font-family:"Noto Sans Hebrew","Arial Hebrew",Arial,sans-serif}
+#v{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:var(--bg)}
+#pad{position:fixed;inset:0;cursor:pointer}
+#fx{position:fixed;inset:0;pointer-events:none}
+#st{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:8px 18px;border-radius:999px;font-weight:700;font-size:17px;white-space:nowrap;pointer-events:none;transition:opacity .4s}
+#st i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:8px;vertical-align:middle;background:#f5b301}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--bg);z-index:5}
+#start h1{margin:0;font-size:clamp(26px,5vw,44px)}
+#go{font:800 clamp(26px,5vw,40px) inherit;font-family:inherit;border:0;border-radius:999px;padding:.55em 1.6em;background:var(--pink);color:#fff;box-shadow:0 8px 0 #b52458;cursor:pointer}
+#go:active{transform:translateY(6px);box-shadow:0 2px 0 #b52458}
+#fs{position:fixed;bottom:10px;left:10px;z-index:4;font:700 14px inherit;font-family:inherit;border:0;border-radius:999px;padding:7px 14px;background:rgba(0,0,0,.45);color:#fff;cursor:pointer}
+#end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:clamp(26px,5vw,42px);font-weight:800;background:var(--bg);z-index:6;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<video id="v" playsinline autoplay></video>
+<div id="pad"></div>
+<canvas id="fx"></canvas>
+<div id="st"><i></i><span>מתחבר…</span></div>
+<button id="fs">מסך מלא</button>
+<button id="kb" style="display:none;position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:4;font:800 20px inherit;font-family:inherit;border:0;border-radius:999px;padding:10px 22px;background:#f2477a;color:#fff;box-shadow:0 4px 0 #b52458;cursor:pointer">⌨️ מקלדת</button>
+<input id="ki" autocomplete="off" autocapitalize="off" spellcheck="false" style="position:fixed;left:-500px;top:40%;width:200px;opacity:0;font-size:16px" dir="auto">
+<div id="start"><h1>משחקים ביחד!</h1><button id="go">התחל ▶</button></div>
+<div id="dg" style="position:fixed;bottom:12px;right:12px;font-size:12px;opacity:.55;direction:rtl;pointer-events:none"></div>
+<div id="slow" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(42,24,34,.94);z-index:5;text-align:center;padding:24px;font-size:clamp(20px,4vw,30px);font-weight:800"><div>לא מצליחים להתחבר מהרשת הזאת 😕</div><div style="font-size:.7em;font-weight:600;opacity:.85">ממשיכים לנסות ברקע. אפשר בינתיים לשחק בשיתוף מסך רגיל.</div></div>
+<div id="end">המשחק הסתיים. תודה ששיחקת! 🎉</div>
+<script src="net.js?v=9"></script>
+<script src="sigc.js?v=9"></script>
+<script>
+'use strict';
+const Q=new URLSearchParams(location.search), ROOM=(Q.get('r')||'').replace(/[^a-z0-9]/g,''), SIG=Q.get('sig');
+const v=document.getElementById('v'),pad=document.getElementById('pad'),fx=document.getElementById('fx'),st=document.getElementById('st'),stTxt=st.querySelector('span'),dot=st.querySelector('i');
+let pc=null,dc=null,conn=null,sig=null,started=false,ended=false,lastVideo=0,rtts=[];
+const RT={state:'',rtt:0,frames:0};window.RT=RT;
+const LAG=+(Q.get('lag')||0); // לבדיקות בלבד: מדמה מרחק
+function tx(m){if(!conn||!conn.open)return;if(LAG){const c=conn;setTimeout(()=>{try{c.open&&c.send(m);}catch(e){}},LAG);}else conn.send(m);}
+
+function status(t,c,hide){if(gaveUp&&!/מחובר$/.test(t))return;stTxt.textContent=t;dot.style.background=c;st.style.opacity=hide?0:1;RT.state=t;}
+let ICE=null,tries=0,stageT=0,since=0,gaveUp=false,CT=new Set(),ICEST='',ERRS=[];
+// דיווח קצר (בלי פרטים מזהים) כדי שאפשר יהיה לראות איפה החיבור נתקע
+function rep(o){try{o.turn=(ICE||[]).some(x=>x.username)?1:0;o.tries=tries;fetch('https://games-relay.itamarlaor-587.workers.dev/?j='+encodeURIComponent(JSON.stringify(o)),{cache:'no-store'}).catch(()=>{});}catch(e){}}const dg=document.getElementById('dg');
+function stage(code,txt){dg.textContent=code+(tries>1?' · ניסיון '+tries:'');RT.stage=code;if(txt)status(txt,'#f5b301');}
+
+/* ---------- חיבור ---------- */
+function rid(){const a='abcdefghjkmnpqrstuvwxyz23456789';let x='';for(const b of crypto.getRandomValues(new Uint8Array(8)))x+=a[b%a.length];return x;}
+let ks='',hs='',remoteSet=false,candIn=[],candOut=[],candT=0,helloT=0,offerSeen=false;
+function closePc(){try{dc&&dc.close();}catch(e){}try{pc&&pc.close();}catch(e){}pc=null;dc=null;conn=null;remoteSet=false;candIn=[];candOut=[];}
+async function connect(){
+  if(ended)return;
+  if(!ROOM){status('הקישור לא תקין','#e04848');return;}
+  closePc();tries++;clearTimeout(stageT);clearTimeout(helloT);if(!since)since=performance.now();
+  if(!ICE)ICE=await RP_NET.iceServers();
+  if(!sig)sig=RP_SIG.channel(ROOM,'kid',onSig);
+  sig.setFast(true);
+  ks=rid();hs='';offerSeen=false;
+  stage('שלב א: מחפש את המטפל','מתחבר…');
+  hello();
+}
+function hello(){
+  if(ended||(conn&&conn.open))return;
+  sig.send({t:'hello',ks});
+  clearTimeout(helloT);
+  helloT=setTimeout(()=>{if(!offerSeen&&!ended){stage('ממתין למטפל','מחכים שהמטפל יפתח את המשחק…');hello();}},4000);
+}
+async function onSig(m){
+  if(!m||typeof m!=='object'||ended)return;
+  if(m.t==='bye'){ended=true;document.getElementById('end').style.display='flex';closePc();sig&&sig.stop();return;}
+  if(m.ks!==ks)return;
+  if(m.t==='offer'&&typeof m.sdp==='string'){
+    offerSeen=true;clearTimeout(helloT);
+    if(pc&&m.hs===hs){ // עדכון של אותו חיבור (למשל נוסף צליל)
+      try{await pc.setRemoteDescription({type:'offer',sdp:m.sdp});const a=await pc.createAnswer();await pc.setLocalDescription(a);sig.send({t:'answer',hs,ks,sdp:pc.localDescription.sdp});}catch(e){}
+      return;
+    }
+    closePc();hs=m.hs;
+    const relay=RP_NET.forceRelay()||tries>=3; // אם החיבור לא הצליח פעמיים, עוברים רק דרך שרת הממסר
+    const p=pc=new RTCPeerConnection({iceServers:ICE,iceTransportPolicy:relay?'relay':'all'});window.__kpc=p;
+    const myHs=hs,myKs=ks;
+    p.ontrack=e=>{if(pc!==p)return;const s=e.streams&&e.streams[0];if(s&&v.srcObject!==s){v.srcObject=s;v.muted=!started;v.play().catch(()=>{});lastVideo=performance.now();}};
+    p.ondatachannel=e=>{if(pc!==p)return;const d=dc=e.channel;
+      conn={send:o=>{try{if(d.readyState==='open')d.send(JSON.stringify(o));}catch(_){}},get open(){return d.readyState==='open';}};
+      d.onopen=()=>{if(pc!==p)return;onOpen(p);};
+      if(d.readyState==='open')onOpen(p);
+      d.onmessage=ev=>{let m2;try{m2=JSON.parse(ev.data);}catch(_){return;}const run=m=>{
+        if(m.t==='pong'){const r=performance.now()-m.s;rtts.push(r);if(rtts.length>10)rtts.shift();RT.rtt=rtts.reduce((a,b)=>a+b,0)/rtts.length;}
+        else if(m.t==='kb'){kbShow(!!m.on);}
+        else if(m.t==='bye'){ended=true;document.getElementById('end').style.display='flex';closePc();sig&&sig.stop();}
+      };if(LAG)setTimeout(()=>run(m2),LAG);else run(m2);};
+      d.onclose=()=>{if(pc!==p||ended)return;conn=null;status('החיבור נותק — מתחבר שוב…','#e04848');setTimeout(()=>{if(pc===p)connect();},1200);};
+    };
+    p.onicecandidate=e=>{if(pc!==p||!e.candidate)return;CT.add(e.candidate.type);candOut.push(e.candidate.toJSON());clearTimeout(candT);candT=setTimeout(()=>{if(pc!==p||!candOut.length)return;sig.send({t:'cand',hs:myHs,ks:myKs,c:candOut.splice(0)});},150);};
+    p.oniceconnectionstatechange=()=>{ICEST=p.iceConnectionState;if(pc===p&&ICEST==='failed'&&!(conn&&conn.open)){status('החיבור לוקח זמן — מנסה שוב…','#e04848');setTimeout(()=>{if(pc===p)connect();},800);}};
+    stage('שלב ב: יוצר חיבור','מתחבר למטפל…');
+    clearTimeout(stageT);
+    stageT=setTimeout(()=>{if(pc===p&&!(conn&&conn.open)){status('החיבור לוקח זמן — מנסה שוב…','#e04848');connect();}},relay?18000:12000);
+    try{
+      await p.setRemoteDescription({type:'offer',sdp:m.sdp});remoteSet=true;
+      for(const c of candIn.splice(0))p.addIceCandidate(c).catch(()=>{});
+      const a=await p.createAnswer();await p.setLocalDescription(a);
+      sig.send({t:'answer',hs:myHs,ks:myKs,sdp:p.localDescription.sdp});
+    }catch(e){ERRS.push('sdp:'+String(e&&e.message||e).slice(0,60));}
+  }else if(m.t==='cand'&&m.hs===hs&&pc&&Array.isArray(m.c)){
+    for(const c of m.c){if(remoteSet)pc.addIceCandidate(c).catch(()=>{});else candIn.push(c);}
+  }
+}
+function onOpen(p){
+  if(p.__opened)return;p.__opened=true;
+  clearTimeout(stageT);
+  (async()=>{let pair='';try{const st=await p.getStats();st.forEach(x=>{if(x.type==='candidate-pair'&&x.state==='succeeded'&&x.nominated){const l=st.get(x.localCandidateId),r=st.get(x.remoteCandidateId);pair=(l&&l.candidateType)+'>'+(r&&r.candidateType);}});}catch(e){}rep({ev:'ok',pair,ms:since?Math.round(performance.now()-since):0});})();
+  tries=0;since=0;gaveUp=false;document.getElementById('slow').style.display='none';
+  sig&&sig.setFast(false);
+  stage('מחובר');status('מחובר','#2bb673',false);setTimeout(()=>{if(conn&&conn.open)status('מחובר','#2bb673',true);},2500);
+  setTimeout(()=>{if(conn&&conn.open&&!v.srcObject)tx({t:'again'});},5000);
+}
+setInterval(()=>{if(started&&since&&!gaveUp&&!(conn&&conn.open)&&(RT.stage!=='ממתין למטפל'||(sig&&!sig.healthy))&&performance.now()-since>25000){gaveUp=true;document.getElementById('slow').style.display='flex';rep({ev:'stuck',stage:RT.stage,cand:[...CT].join(','),ice:ICEST,err:ERRS});}},1000);
+setInterval(()=>{if(conn&&conn.open){tx({t:'ping',s:performance.now()});if(RT.rtt)tx({t:'lat',v:Math.round(RT.rtt)});}},2000);
+// אם התמונה קפאה הרבה זמן, מבקשים שידור חדש
+setInterval(()=>{if(!conn||!conn.open||!v.srcObject)return;const q=v.getVideoPlaybackQuality&&v.getVideoPlaybackQuality();const f=q?q.totalVideoFrames:0;if(f!==RT.frames){RT.frames=f;lastVideo=performance.now();}else if(performance.now()-lastVideo>6000){lastVideo=performance.now();tx({t:'again'});}},1000);
+
+/* ---------- לחיצות ---------- */
+function toGame(e){
+  const r=v.getBoundingClientRect(),vw=v.videoWidth||16,vh=v.videoHeight||9;
+  const s=Math.min(r.width/vw,r.height/vh),w=vw*s,h=vh*s,ox=r.left+(r.width-w)/2,oy=r.top+(r.height-h)/2;
+  return{x:(e.clientX-ox)/w,y:(e.clientY-oy)/h};
+}
+function send(t,e){if(!conn||!conn.open)return;const p=toGame(e);if(t!=='u'&&(p.x<0||p.x>1||p.y<0||p.y>1))return;tx({t,x:+p.x.toFixed(4),y:+p.y.toFixed(4)});}
+let down=false,lastMove=0;
+pad.addEventListener('pointerdown',e=>{e.preventDefault();if(!started)return;down=true;try{pad.setPointerCapture(e.pointerId);}catch(_){}send('d',e);ring(e.clientX,e.clientY);});
+pad.addEventListener('pointermove',e=>{if(!started)return;const now=performance.now();const gap=down?30:60;if(now-lastMove<gap)return;if(!down&&e.pointerType!=='mouse')return;lastMove=now;send('m',e);if(down)trail(e.clientX,e.clientY);});
+const up=e=>{if(!down)return;down=false;send('u',e);};
+pad.addEventListener('pointerup',up);pad.addEventListener('pointercancel',up);
+pad.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ---------- מקלדת ---------- */
+const kbB=document.getElementById('kb'),ki=document.getElementById('ki');let kiPrev='';
+function kbShow(on){kbB.style.display=on&&started?'block':'none';if(!on){ki.blur();ki.value='';kiPrev='';}}
+kbB.addEventListener('pointerdown',e=>{e.preventDefault();ki.value='';kiPrev='';ki.focus();});
+kbB.addEventListener('click',e=>{e.preventDefault();ki.focus();});
+ki.addEventListener('input',()=>{const n=ki.value;let i=0;while(i<n.length&&i<kiPrev.length&&n[i]===kiPrev[i])i++;
+  const del=kiPrev.length-i,add=n.slice(i);if(del>0)tx({t:'txt',s:'',del});if(add)tx({t:'txt',s:add});kiPrev=n;});
+const NOFWD=/^(F5|F11|F12)$/;
+function keyFwd(e,kind){if(!started||e.ctrlKey||e.metaKey||e.altKey||NOFWD.test(e.key))return;
+  if(e.target===ki){if(e.key==='Enter'){e.preventDefault();tx({t:'k',e:kind,key:'Enter',code:'Enter'});if(kind==='down'){ki.value='';kiPrev='';}}return;}
+  if(e.target.closest&&e.target.closest('button')&&(e.key===' '||e.key==='Enter')){e.preventDefault();}
+  else if(/^(Tab|Backspace| |ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.key))e.preventDefault();
+  tx({t:'k',e:kind,key:e.key,code:e.code,s:e.shiftKey?1:0,r:e.repeat?1:0});}
+document.addEventListener('keydown',e=>keyFwd(e,'down'));document.addEventListener('keyup',e=>keyFwd(e,'up'));
+
+/* ---------- תגובה מיידית במסך של הילד ---------- */
+const fc=fx.getContext('2d');let FX=[];
+function ring(x,y){FX.push({x,y,t:performance.now(),k:'r'});}
+function trail(x,y){FX.push({x,y,t:performance.now(),k:'t'});}
+(function draw(){requestAnimationFrame(draw);if(fx.width!==innerWidth||fx.height!==innerHeight){fx.width=innerWidth;fx.height=innerHeight;}
+  fc.clearRect(0,0,fx.width,fx.height);const now=performance.now();FX=FX.filter(f=>now-f.t<(f.k==='r'?450:250));
+  for(const f of FX){const k=(now-f.t)/(f.k==='r'?450:250);fc.globalAlpha=(1-k)*.9;fc.strokeStyle='#fff';fc.fillStyle='rgba(255,138,0,.5)';fc.lineWidth=5;fc.beginPath();
+    if(f.k==='r'){fc.arc(f.x,f.y,14+34*k,0,7);fc.stroke();}else{fc.arc(f.x,f.y,10*(1-k)+3,0,7);fc.fill();}}
+  fc.globalAlpha=1;})();
+
+/* ---------- התחלה ---------- */
+document.getElementById('go').onclick=()=>{started=true;document.getElementById('start').style.display='none';v.muted=false;v.play().catch(()=>{});};
+document.getElementById('fs').onclick=()=>{const d=document.documentElement;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else (d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d);};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&started&&(!conn||!conn.open))connect();});
+connect();
+</script>
+</body>
+</html>
