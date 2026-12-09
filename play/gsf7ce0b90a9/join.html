@@ -18,8 +18,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #go{font:800 clamp(26px,5vw,40px) inherit;font-family:inherit;border:0;border-radius:999px;padding:.55em 1.6em;background:var(--pink);color:#fff;box-shadow:0 8px 0 #b52458;cursor:pointer}
 #go:active{transform:translateY(6px);box-shadow:0 2px 0 #b52458}
 #fs{position:fixed;bottom:10px;left:10px;z-index:4;font:700 14px inherit;font-family:inherit;border:0;border-radius:999px;padding:7px 14px;background:rgba(0,0,0,.45);color:#fff;cursor:pointer}
-#cam{position:fixed;right:16px;bottom:16px;width:min(24vh,30vw);aspect-ratio:1;border-radius:50%;overflow:hidden;border:4px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:3;touch-action:none;cursor:grab;background:#000;transition:width .2s}
-#cam.small{width:min(13vh,18vw)}
+#cam{position:fixed;right:16px;bottom:16px;width:min(24vh,30vw);aspect-ratio:1;border-radius:50%;overflow:hidden;border:4px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:3;pointer-events:none;background:#000;box-sizing:border-box}
 #cam video{width:100%;height:100%;object-fit:cover;pointer-events:none}
 #end{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:clamp(26px,5vw,42px);font-weight:800;background:var(--bg);z-index:6;text-align:center;padding:20px}
 </style>
@@ -37,8 +36,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 <div id="dg" style="position:fixed;bottom:12px;right:12px;font-size:12px;opacity:.55;direction:rtl;pointer-events:none"></div>
 <div id="slow" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(42,24,34,.94);z-index:5;text-align:center;padding:24px;font-size:clamp(20px,4vw,30px);font-weight:800"><div>לא מצליחים להתחבר מהרשת הזאת 😕</div><div style="font-size:.7em;font-weight:600;opacity:.85">ממשיכים לנסות ברקע. אפשר בינתיים לשחק בשיתוף מסך רגיל.</div></div>
 <div id="end">המשחק הסתיים. תודה ששיחקת! 🎉</div>
-<script src="net.js?v=10"></script>
-<script src="sigc.js?v=10"></script>
+<script src="net.js?v=11"></script>
+<script src="sigc.js?v=11"></script>
 <script>
 'use strict';
 const Q=new URLSearchParams(location.search), ROOM=(Q.get('r')||'').replace(/[^a-z0-9]/g,''), SIG=Q.get('sig');
@@ -99,6 +98,7 @@ async function onSig(m){
       d.onmessage=ev=>{let m2;try{m2=JSON.parse(ev.data);}catch(_){return;}const run=m=>{
         if(m.t==='pong'){const r=performance.now()-m.s;rtts.push(r);if(rtts.length>10)rtts.shift();RT.rtt=rtts.reduce((a,b)=>a+b,0)/rtts.length;}
         else if(m.t==='kb'){kbShow(!!m.on);}
+        else if(m.t==='cp'){CP=m.off?{off:1}:{x:+m.x||0,y:+m.y||0,w:Math.min(.6,+m.w||.2)};camCheck();}
         else if(m.t==='bye'){ended=true;document.getElementById('end').style.display='flex';closePc();sig&&sig.stop();}
       };if(LAG)setTimeout(()=>run(m2),LAG);else run(m2);};
       d.onclose=()=>{if(pc!==p||ended)return;conn=null;status('החיבור נותק — מתחבר שוב…','#e04848');setTimeout(()=>{if(pc===p)connect();},1200);};
@@ -148,15 +148,14 @@ pad.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ---------- הפנים של המטפל בעיגול ---------- */
 const camEl=document.getElementById('cam'),cv=document.getElementById('cv');
-function camCheck(){const s=cv.srcObject;const t=s&&s.getVideoTracks()[0];const on=!!(CSID&&t&&t.readyState==='live'&&!t.muted&&s.id===CSID);camEl.style.display=on&&started?'block':'none';}
+function camCheck(){const s=cv.srcObject;const t=s&&s.getVideoTracks()[0];const on=!!(CSID&&t&&t.readyState==='live'&&!t.muted&&s.id===CSID&&!(CP&&CP.off));camEl.style.display=on&&started?'block':'none';if(on)camPlace();}
 setInterval(camCheck,1000);
-{let drag=null,moved=false;
-camEl.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();const r=camEl.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top,x0:e.clientX,y0:e.clientY};moved=false;try{camEl.setPointerCapture(e.pointerId);}catch(_){}});
-camEl.addEventListener('pointermove',e=>{if(!drag)return;e.stopPropagation();if(Math.abs(e.clientX-drag.x0)+Math.abs(e.clientY-drag.y0)>8)moved=true;if(!moved)return;
-  const w=camEl.offsetWidth,x=Math.max(0,Math.min(innerWidth-w,e.clientX-drag.dx)),y=Math.max(0,Math.min(innerHeight-w,e.clientY-drag.dy));
-  camEl.style.left=x+'px';camEl.style.top=y+'px';camEl.style.right='auto';camEl.style.bottom='auto';});
-const endDrag=e=>{if(!drag)return;e.stopPropagation();drag=null;if(!moved)camEl.classList.toggle('small');};
-camEl.addEventListener('pointerup',endDrag);camEl.addEventListener('pointercancel',endDrag);}
+// המקום והגודל של העיגול נקבעים אצל המטפל, כדי ששניהם יראו אותו בדיוק באותו מקום
+let CP=null;
+function camPlace(){if(!CP)return;const r=v.getBoundingClientRect(),vw=v.videoWidth||16,vh=v.videoHeight||9;
+  const k=Math.min(r.width/vw,r.height/vh),w=vw*k,h=vh*k,ox=r.left+(r.width-w)/2,oy=r.top+(r.height-h)/2;
+  const d=Math.max(40,CP.w*w);camEl.style.width=d+'px';camEl.style.left=(ox+CP.x*w)+'px';camEl.style.top=(oy+CP.y*h)+'px';camEl.style.right='auto';camEl.style.bottom='auto';}
+addEventListener('resize',camPlace);v.addEventListener('resize',camPlace);
 
 /* ---------- מקלדת ---------- */
 const kbB=document.getElementById('kb'),ki=document.getElementById('ki');let kiPrev='';

@@ -120,13 +120,43 @@ async function startCam(){
     const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:320},height:{ideal:240},frameRate:{ideal:15,max:20},facingMode:'user'}});
     if(state==='off'||!camWanted()){for(const t of s.getTracks())t.stop();return;}
     cam=s;const t=s.getVideoTracks()[0];try{t.contentHint='motion';}catch(e){}
+    showMe(s);
     t.addEventListener('ended',()=>{if(cam===s){cam=null;render();}});
     if(pc&&conn&&conn.open)makeOffer(true);
   }catch(e){}finally{camBusy=false;render();}
 }
-function stopCam(){if(!cam)return;const s=cam;cam=null;for(const t of s.getTracks())t.stop();
+function stopCam(){hideMe();if(!cam)return;const s=cam;cam=null;for(const t of s.getTracks())t.stop();
   if(pc)for(const x of pc.getSenders())if(x.track&&s.getTrackById(x.track.id)){try{pc.removeTrack(x);}catch(e){}}
   if(pc&&conn&&conn.open)makeOffer(true);}
+/* העיגול מופיע גם אצל המטפל, באותו מקום ובאותו גודל שהילד רואה. המטפל יכול לגרור אותו, ולחיצה מגדילה או מקטינה */
+let me=null,meV=null,meSmall=false;
+function meLoad(){try{const o=JSON.parse(localStorage.getItem('rp-me')||'null');if(o&&typeof o.x==='number')return o;}catch(e){}return null;}
+function meSize(){return Math.round(Math.min(innerHeight*(meSmall?0.13:0.24),innerWidth*(meSmall?0.18:0.3)));}
+function mePlace(x,y){const w=meSize();me.style.width=me.style.height=w+'px';
+  x=Math.max(0,Math.min(innerWidth-w,x));y=Math.max(0,Math.min(innerHeight-w,y));me.style.left=x+'px';me.style.top=y+'px';}
+function meSave(){try{const r=me.getBoundingClientRect();localStorage.setItem('rp-me',JSON.stringify({x:(r.left+r.width/2)/innerWidth,y:(r.top+r.height/2)/innerHeight,s:meSmall?1:0}));}catch(e){}sendMe();}
+function sendMe(){if(!me||!conn||!conn.open||capMode==='tab')return;const R=region();if(!R)return;const r=me.getBoundingClientRect();
+  conn.send({t:'cp',x:+((r.left-R.left)/R.width).toFixed(4),y:+((r.top-R.top)/R.height).toFixed(4),w:+(r.width/R.width).toFixed(4)});}
+function showMe(s){
+  if(!me){
+    me=el('div','position:fixed;z-index:99997;border-radius:50%;overflow:hidden;border:4px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.45);background:#000;cursor:grab;touch-action:none;box-sizing:border-box');
+    me.className='rp-me';me.title='אפשר לגרור. לחיצה מגדילה או מקטינה';
+    meV=el('video','width:100%;height:100%;object-fit:cover;pointer-events:none');meV.muted=true;meV.playsInline=true;meV.autoplay=true;
+    me.appendChild(meV);document.body.appendChild(me);
+    const L=meLoad();meSmall=!!(L&&L.s);const w=meSize();
+    if(L)mePlace(L.x*innerWidth-w/2,L.y*innerHeight-w/2);else mePlace(innerWidth-w-16,innerHeight-w-16);
+    let d=null,moved=false;
+    me.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();const r=me.getBoundingClientRect();d={dx:e.clientX-r.left,dy:e.clientY-r.top,x0:e.clientX,y0:e.clientY};moved=false;try{me.setPointerCapture(e.pointerId);}catch(_){}});
+    me.addEventListener('pointermove',e=>{if(!d)return;e.stopPropagation();if(Math.abs(e.clientX-d.x0)+Math.abs(e.clientY-d.y0)>8)moved=true;if(moved)mePlace(e.clientX-d.dx,e.clientY-d.dy);});
+    const up=e=>{if(!d)return;e.stopPropagation();d=null;if(!moved){const r=me.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;meSmall=!meSmall;const w=meSize();mePlace(cx-w/2,cy-w/2);}meSave();};
+    me.addEventListener('pointerup',up);me.addEventListener('pointercancel',up);
+    for(const t of ['mousedown','mouseup','click'])me.addEventListener(t,e=>{if(e.isTrusted)e.stopPropagation();});
+  }
+  meV.srcObject=s;meV.play().catch(()=>{});me.style.display='block';sendMe();
+}
+function hideMe(){if(me){me.style.display='none';if(meV)meV.srcObject=null;}if(conn&&conn.open)conn.send({t:'cp',off:1});}
+addEventListener('resize',()=>{if(!me||me.style.display==='none')return;const r=me.getBoundingClientRect();const L=meLoad();const w=meSize();
+  if(L)mePlace(L.x*innerWidth-w/2,L.y*innerHeight-w/2);else mePlace(r.left,r.top);sendMe();});
 let markRaf=0;
 function markLoop(){cancelAnimationFrame(markRaf);const f=()=>{markRaf=requestAnimationFrame(f);if(capMode!=='tab')return;drawKidMark(region(),true);};f();}
 
@@ -159,12 +189,12 @@ const KID_PID=77,oSet=Element.prototype.setPointerCapture,oRel=Element.prototype
 Element.prototype.setPointerCapture=function(id){if(id===KID_PID){kidCap=this;return;}return oSet.call(this,id);};
 Element.prototype.releasePointerCapture=function(id){if(id===KID_PID){if(kidCap===this)kidCap=null;return;}return oRel.call(this,id);};
 Element.prototype.hasPointerCapture=function(id){if(id===KID_PID)return kidCap===this;return oHas.call(this,id);};
-function ours(t){return !!(t&&t.closest&&t.closest('.rp-b,.rp-p'));}
+function ours(t){return !!(t&&t.closest&&t.closest('.rp-b,.rp-p,.rp-me'));}
 function fire(type,x,y){
   const R=region();if(!R)return;
   const cx=R.left+x*R.width, cy=R.top+y*R.height;
   KID.x=cx;KID.y=cy;KID.t=performance.now();
-  const hit=document.elementFromPoint(cx,cy);
+  const hit=document.elementsFromPoint(cx,cy).find(e=>!ours(e))||null; // מתחת לעיגול של המטפל — ישר למשחק
   let t=(kidCap&&kidCap.isConnected)?kidCap:((type==='m'&&kidTarget&&KID.down)?kidTarget:hit);
   if(!t)return;
   if(type==='d'&&ours(t))return;               // הילד לא יכול ללחוץ על הכפתורים של המטפל
@@ -282,10 +312,10 @@ async function makeOffer(reneg){
     pc=new RTCPeerConnection({iceServers:ICE,iceTransportPolicy:window.RP_NET&&RP_NET.forceRelay()?'relay':'all'});window.__pc=pc;
     const p=pc;
     for(const t of stream.getTracks())p.addTrack(t,stream);
-    if(cam)for(const t of cam.getTracks())p.addTrack(t,cam);
+    if(cam&&capMode!=='tab')for(const t of cam.getTracks())p.addTrack(t,cam);
     dc=p.createDataChannel('d',{ordered:true});const d=dc;
     conn={send:o=>{try{if(d.readyState==='open')d.send(JSON.stringify(o));}catch(e){}},get open(){return d.readyState==='open';},close(){try{d.close();}catch(e){}}};
-    d.onopen=()=>{if(pc!==p)return;clearTimeout(joinTO);kbOn=!kbOn;kbState();setState('live');sig&&sig.setFast(false);tune(p);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);};
+    d.onopen=()=>{if(pc!==p)return;clearTimeout(joinTO);kbOn=!kbOn;kbState();sendMe();setState('live');sig&&sig.setFast(false);tune(p);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);};
     d.onmessage=e=>{try{onData(JSON.parse(e.data));}catch(_){}};
     d.onclose=()=>{if(pc!==p)return;conn=null;KID.t=0;sig&&sig.setFast(true);if(state==='live')setState('waiting');};
     p.onicecandidate=e=>{if(pc!==p)return;if(e.candidate){HCT.add(e.candidate.type);candOut.push(e.candidate.toJSON());clearTimeout(candT);candT=setTimeout(()=>{if(pc!==p||!candOut.length)return;sig.send({t:'cand',hs:my,ks,c:candOut.splice(0)});},150);}};
@@ -293,14 +323,14 @@ async function makeOffer(reneg){
     if(state!=='live'&&state!=='joining'&&state!=='stuck'){setState('joining');clearTimeout(joinTO);joinTO=setTimeout(()=>{if(state==='joining'){setState('stuck');hrep({ev:'stuck',cand:[...HCT].join(','),ice:HICE});}},25000);}
   }else{
     for(const t of stream.getTracks())if(!pc.getSenders().some(s=>s.track===t))pc.addTrack(t,stream);
-    if(cam)for(const t of cam.getTracks())if(!pc.getSenders().some(s=>s.track===t))pc.addTrack(t,cam);
+    if(cam&&capMode!=='tab')for(const t of cam.getTracks())if(!pc.getSenders().some(s=>s.track===t))pc.addTrack(t,cam);
   }
   const p=pc,my=hostSess;
   try{
     const off=await p.createOffer();off.sdp=sdpBoost(off.sdp);
     await p.setLocalDescription(off);
     if(pc!==p)return;
-    sig.send({t:'offer',hs:my,ks:kidSess,gs:stream.id,cs:cam?cam.id:'',sdp:p.localDescription.sdp});
+    sig.send({t:'offer',hs:my,ks:kidSess,gs:stream.id,cs:cam&&capMode!=='tab'?cam.id:'',sdp:p.localDescription.sdp});
     if(reneg)setTimeout(()=>{if(pc===p)tune(p);},1500);
   }catch(e){}
 }
@@ -339,7 +369,7 @@ function endRoom(){
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','10');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','11');
   base.searchParams.set('r',room);
   for(const k of ['sigurl'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
