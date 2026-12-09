@@ -7,11 +7,11 @@
 1. לקרוא את הגרסה האחרונה של המשחק מהקישור שבטבלה (Artifact read, path index.html).
 2. להכניס לפני ה־`<script` הראשון בקובץ את שלוש השורות:
    ```
-   <script src="net.js?v=9"></script>
-   <script src="sigc.js?v=9"></script>
-   <script src="remote.js?v=9"></script>
+   <script src="net.js?v=10"></script>
+   <script src="sigc.js?v=10"></script>
+   <script src="remote.js?v=10"></script>
    ```
-   (במאפייה בלבד: `<script src="remote.js?v=9" data-mode="canvas"></script>` — שם משדרים רק את הציור, בלי חלון אישור.)
+   (במאפייה בלבד: `<script src="remote.js?v=10" data-mode="canvas"></script>` — שם משדרים רק את הציור, בלי חלון אישור.)
 3. לשמור בשם הקובץ מהטבלה, לבדוק שהמשחק נפתח בלי שגיאות, ולהעלות. הקישור לא משתנה.
 4. לא לגעת בשום קובץ מחוץ לתיקייה play.
 

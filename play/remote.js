@@ -110,6 +110,23 @@ async function startTab(){
   if(!tabAudio)for(const d of AUD.values())for(const t of d.stream.getAudioTracks())tracks.push(t);
   return new MediaStream(tracks);
 }
+/* ---------- הפנים של המטפל בעיגול קטן אצל הילד (בלי קול) ---------- */
+let cam=null,camBusy=false;
+function camWanted(){try{return localStorage.getItem('rp-cam')!=='0';}catch(e){return true;}}
+async function startCam(){
+  if(cam||camBusy||!camWanted()||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+  camBusy=true;
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:320},height:{ideal:240},frameRate:{ideal:15,max:20},facingMode:'user'}});
+    if(state==='off'||!camWanted()){for(const t of s.getTracks())t.stop();return;}
+    cam=s;const t=s.getVideoTracks()[0];try{t.contentHint='motion';}catch(e){}
+    t.addEventListener('ended',()=>{if(cam===s){cam=null;render();}});
+    if(pc&&conn&&conn.open)makeOffer(true);
+  }catch(e){}finally{camBusy=false;render();}
+}
+function stopCam(){if(!cam)return;const s=cam;cam=null;for(const t of s.getTracks())t.stop();
+  if(pc)for(const x of pc.getSenders())if(x.track&&s.getTrackById(x.track.id)){try{pc.removeTrack(x);}catch(e){}}
+  if(pc&&conn&&conn.open)makeOffer(true);}
 let markRaf=0;
 function markLoop(){cancelAnimationFrame(markRaf);const f=()=>{markRaf=requestAnimationFrame(f);if(capMode!=='tab')return;drawKidMark(region(),true);};f();}
 
@@ -230,6 +247,7 @@ async function openRoom(){
       stream=s;
       if(old&&old!==s){for(const t of old.getTracks())if(!s.getTrackById(t.id)&&t.kind==='video')t.stop();}
       makeMarkOnce();if(capMode==='tab')markLoop();
+      startCam();
       if(pc&&conn&&conn.open){makeOffer(false);} // תמונה חדשה לילד שכבר מחובר
     }
     if(!sig)startSig();else setState(conn&&conn.open?'live':'waiting');
@@ -264,6 +282,7 @@ async function makeOffer(reneg){
     pc=new RTCPeerConnection({iceServers:ICE,iceTransportPolicy:window.RP_NET&&RP_NET.forceRelay()?'relay':'all'});window.__pc=pc;
     const p=pc;
     for(const t of stream.getTracks())p.addTrack(t,stream);
+    if(cam)for(const t of cam.getTracks())p.addTrack(t,cam);
     dc=p.createDataChannel('d',{ordered:true});const d=dc;
     conn={send:o=>{try{if(d.readyState==='open')d.send(JSON.stringify(o));}catch(e){}},get open(){return d.readyState==='open';},close(){try{d.close();}catch(e){}}};
     d.onopen=()=>{if(pc!==p)return;clearTimeout(joinTO);kbOn=!kbOn;kbState();setState('live');sig&&sig.setFast(false);tune(p);setTimeout(()=>{if(state==='live'&&panel)panel.style.display='none';},2500);};
@@ -274,17 +293,19 @@ async function makeOffer(reneg){
     if(state!=='live'&&state!=='joining'&&state!=='stuck'){setState('joining');clearTimeout(joinTO);joinTO=setTimeout(()=>{if(state==='joining'){setState('stuck');hrep({ev:'stuck',cand:[...HCT].join(','),ice:HICE});}},25000);}
   }else{
     for(const t of stream.getTracks())if(!pc.getSenders().some(s=>s.track===t))pc.addTrack(t,stream);
+    if(cam)for(const t of cam.getTracks())if(!pc.getSenders().some(s=>s.track===t))pc.addTrack(t,cam);
   }
   const p=pc,my=hostSess;
   try{
     const off=await p.createOffer();off.sdp=sdpBoost(off.sdp);
     await p.setLocalDescription(off);
     if(pc!==p)return;
-    sig.send({t:'offer',hs:my,ks:kidSess,sdp:p.localDescription.sdp});
+    sig.send({t:'offer',hs:my,ks:kidSess,gs:stream.id,cs:cam?cam.id:'',sdp:p.localDescription.sdp});
+    if(reneg)setTimeout(()=>{if(pc===p)tune(p);},1500);
   }catch(e){}
 }
 function tune(p){
-  for(const s of p.getSenders()){if(s.track&&s.track.kind==='video'){const q=s.getParameters();if(!q.encodings||!q.encodings.length)q.encodings=[{}];q.encodings[0].maxBitrate=BITRATE;q.encodings[0].maxFramerate=FPS;q.degradationPreference='maintain-resolution';s.setParameters(q).catch(()=>{});}}
+  for(const s of p.getSenders()){if(s.track&&s.track.kind==='video'){const isCam=!!(cam&&cam.getTrackById(s.track.id));const q=s.getParameters();if(!q.encodings||!q.encodings.length)q.encodings=[{}];q.encodings[0].maxBitrate=isCam?350000:BITRATE;q.encodings[0].maxFramerate=isCam?15:FPS;q.degradationPreference='maintain-resolution';s.setParameters(q).catch(()=>{});}}
 }
 // מתחילים מאיכות גבוהה במקום לטפס לאט מאיכות נמוכה
 function sdpBoost(sdp){
@@ -311,13 +332,14 @@ function endRoom(){
   room=null;KID.t=0;kidSess='';
   if(raf){cancelAnimationFrame(raf);raf=0;}
   cancelAnimationFrame(markRaf);
+  stopCam();
   if(stream){for(const t of stream.getVideoTracks())t.stop();if(tabAudio)for(const t of stream.getAudioTracks())t.stop();stream=null;}
   capMode='';tabAudio=false;
   if(mark){mark.remove();mark=null;}
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','9');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','10');
   base.searchParams.set('r',room);
   for(const k of ['sigurl'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
@@ -326,7 +348,7 @@ function link(){
 }
 
 /* ---------- לוח קטן אצל המטפל ---------- */
-let btn,panel,stTxt,linkTxt,copyB,endB;
+let btn,panel,stTxt,linkTxt,copyB,endB,camB;
 function ui(){
   const css=document.createElement('style');
   css.textContent=`.rp-b{position:fixed;z-index:99999;left:10px;bottom:10px;font:700 15px "Noto Sans Hebrew",Arial,sans-serif;direction:rtl;border:0;border-radius:999px;padding:9px 16px;background:rgba(74,38,56,.82);color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
@@ -335,6 +357,7 @@ function ui(){
 .rp-p input{width:100%;box-sizing:border-box;font:14px monospace;direction:ltr;padding:8px;border:2px solid #e2c9d4;border-radius:10px;margin:8px 0;user-select:text;-webkit-user-select:text}
 .rp-p button{font:700 15px "Noto Sans Hebrew",Arial,sans-serif;border:0;border-radius:12px;padding:9px 12px;cursor:pointer;margin-left:6px}
 .rp-c{background:#f2477a;color:#fff}.rp-e{background:#eee;color:#4a2638}
+.rp-p .rp-cam{display:block;margin:10px 0 0;width:100%;background:#f3e6ec}
 .rp-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:6px;vertical-align:middle}`;
   document.head.appendChild(css);
   btn=el('button');btn.className='rp-b';btn.textContent='הזמן ילד';
@@ -343,9 +366,11 @@ function ui(){
   stTxt=el('div');linkTxt=el('input');linkTxt.readOnly=true;
   copyB=el('button',null,'העתק קישור');copyB.className='rp-c';
   copyB.onclick=async()=>{try{await navigator.clipboard.writeText(linkTxt.value);copyB.textContent='הועתק ✓';}catch(e){linkTxt.select();document.execCommand('copy');copyB.textContent='הועתק ✓';}setTimeout(()=>copyB.textContent='העתק קישור',1500);};
+  camB=el('button');camB.className='rp-e rp-cam';
+  camB.onclick=()=>{const on=!camWanted();try{localStorage.setItem('rp-cam',on?'1':'0');}catch(e){}if(on)startCam();else stopCam();render();};
   endB=el('button',null,'סיום שיתוף');endB.className='rp-e';
   endB.onclick=()=>{endRoom();panel.style.display='none';};
-  panel.append(stTxt,linkTxt,copyB,endB);
+  panel.append(stTxt,linkTxt,copyB,endB,camB);
   document.body.append(btn,panel);
   linkTxt.onclick=()=>linkTxt.select();
 }
@@ -358,6 +383,7 @@ function render(){
   linkTxt.value=room&&sig&&state!=='opening'?link():'';
   const showLink=!!linkTxt.value;linkTxt.style.display=copyB.style.display=showLink?'':'none';
   btn.textContent=state==='off'||state==='nocap'?'הזמן ילד':(state==='resume'||state==='paused'?'▶ המשך שיתוף':(state==='live'?'● ילד מחובר':'● שיתוף פתוח'));
+  camB.textContent=!camWanted()?'📷 הפנים שלי אצל הילד: כבוי':(cam?'📷 הפנים שלי אצל הילד: פועל':'📷 הפנים שלי אצל הילד: מחכה לאישור מצלמה');
   btn.style.background=state==='live'?'rgba(43,150,100,.9)':'';
 }
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',ui);else ui();
@@ -367,7 +393,7 @@ addEventListener('load',()=>{if(!sessionStorage.getItem('rp-room'))return;
   // שיתוף לשונית צריך לחיצה של המטפל אחרי רענון
   if(MODE==='tab'){room=sessionStorage.getItem('rp-room');setTimeout(()=>{setState('resume');panel&&(panel.style.display='block');},300);}
   else setTimeout(openRoom,300);});
-addEventListener('pagehide',()=>{try{pc&&pc.close();}catch(e){}});
+addEventListener('pagehide',()=>{try{pc&&pc.close();}catch(e){}try{cam&&cam.getTracks().forEach(t=>t.stop());}catch(e){}});
 
 window.RemotePlay={open:openRoom,end:endRoom,get state(){return state;},get link(){return room?link():'';},get latency(){return latency;},_renew(){if(stream&&!tabAudio&&pc&&conn&&conn.open){makeOffer(true);}},get mode(){return capMode;}};
 })();
