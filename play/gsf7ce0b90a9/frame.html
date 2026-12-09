@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>משחק</title>
+<style>
+html,body{margin:0;height:100%;background:#1d1219;overflow:hidden}
+#box{position:fixed;left:0;top:0;overflow:hidden;background:#000}
+#gf{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;display:block}
+</style>
+</head>
+<body>
+<div id="box"><iframe id="gf" allow="autoplay; clipboard-read; clipboard-write"></iframe></div>
+<script>
+'use strict';
+/* המשחק רץ תמיד בגודל 1280×720, ומוקטן כדי להיכנס בחלון של המטפל.
+   כך אצל הילד הוא תמיד מוצג גדול ושלם, גם כשהמטפל מקטין את החלון. */
+(function(){
+  const box=document.getElementById('box'),gf=document.getElementById('gf');
+  const Q=new URLSearchParams(location.search);
+  const g=(Q.get('g')||'').replace(/[^A-Za-z0-9_.-]/g,'');
+  if(!/^[A-Za-z0-9_-]+\.html$/.test(g)){document.body.textContent='';return;}
+  Q.delete('g');Q.set('rpinner','1');
+  gf.src=g+'?'+Q.toString()+location.hash;
+  function fit(){const W=innerWidth,H=innerHeight,s=Math.min(W/1280,H/720),w=Math.round(1280*s),h=Math.round(720*s);
+    box.style.width=w+'px';box.style.height=h+'px';box.style.left=Math.round((W-w)/2)+'px';box.style.top=Math.round((H-h)/2)+'px';
+    gf.style.transform='scale('+(w/1280)+','+(h/720)+')';}
+  fit();addEventListener('resize',fit);
+  addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&typeof e.data.rpTitle==='string')document.title=e.data.rpTitle.slice(0,80);});
+  gf.addEventListener('load',()=>{try{document.title=gf.contentDocument.title||document.title;}catch(e){}try{gf.contentWindow.focus();}catch(e){}});
+})();
+</script>
+<script src="net.js?v=12"></script>
+<script src="sigc.js?v=12"></script>
+<script src="remote.js?v=12" data-mode="tab" data-frame="1"></script>
+</body>
+</html>

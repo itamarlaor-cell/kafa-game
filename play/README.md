@@ -7,13 +7,15 @@
 1. לקרוא את הגרסה האחרונה של המשחק מהקישור שבטבלה (Artifact read, path index.html).
 2. להכניס לפני ה־`<script` הראשון בקובץ את שלוש השורות:
    ```
-   <script src="net.js?v=11"></script>
-   <script src="sigc.js?v=11"></script>
-   <script src="remote.js?v=11"></script>
+   <script src="net.js?v=12"></script>
+   <script src="sigc.js?v=12"></script>
+   <script src="remote.js?v=12"></script>
    ```
-   (במאפייה בלבד: `<script src="remote.js?v=11" data-mode="canvas"></script>` — שם משדרים רק את הציור, בלי חלון אישור.)
+   (במאפייה בלבד: `<script src="remote.js?v=12" data-mode="canvas"></script>` — שם משדרים רק את הציור, בלי חלון אישור.)
 3. לשמור בשם הקובץ מהטבלה, לבדוק שהמשחק נפתח בלי שגיאות, ולהעלות. הקישור לא משתנה.
 4. לא לגעת בשום קובץ מחוץ לתיקייה play.
+
+הערה: משחקים בשיתוף לשונית נפתחים אוטומטית בתוך frame.html (מסגרת בגודל קבוע 1280×720), כדי שאצל הילד המשחק תמיד יוצג גדול ושלם.
 
 ## הטבלה
 | קובץ | משחק | המקור |

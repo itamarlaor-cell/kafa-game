@@ -8,6 +8,23 @@ const SIG=Q.get('sig');                       // שרת היכרות מקומי 
 const CS=document.currentScript;
 // tab = משתפים את כל הלשונית (רואים הכול, גם כפתורים וחלונות). canvas = רק הציור של המשחק, בלי חלון אישור
 let MODE=(Q.get('rpmode')||(CS&&CS.dataset&&CS.dataset.mode)||'tab');
+// המשחק רץ בתוך מסגרת בגודל קבוע (1280×720), כדי שאצל הילד הוא תמיד יראה גדול ושלם — גם כשהמטפל מקטין את החלון
+let TOPOK=false;try{TOPOK=window.parent===window;}catch(e){}
+const INNER=!TOPOK&&Q.has('rpinner');              // אנחנו המשחק שבתוך המסגרת
+const FRAME=!!(CS&&CS.dataset&&CS.dataset.frame==='1'); // אנחנו המסגרת
+if(!INNER&&!FRAME&&TOPOK&&MODE==='tab'&&!Q.has('noframe')){
+  const f=(location.pathname.split('/').pop()||'').replace(/[^A-Za-z0-9_.-]/g,'');
+  if(/^[A-Za-z0-9_-]+\.html$/.test(f)){
+    try{document.documentElement.style.visibility='hidden';}catch(e){}
+    const u=new URL('frame.html',location.href);u.search=location.search;u.searchParams.set('g',f);u.hash=location.hash;
+    location.replace(u.href);return;
+  }
+}
+const GW=()=>{if(!FRAME)return window;const f=document.getElementById('gf');return f&&f.contentWindow;};
+const GAME=()=>{try{const w=GW();return w&&w.__rpGame;}catch(e){return null;}};
+const HOST=()=>{try{return INNER?window.parent.__rpHost:window.__rpHost;}catch(e){return null;}};
+function boxRect(){const b=document.getElementById('box');return b?b.getBoundingClientRect():null;}
+let cropped=false;
 let capMode='';                               // מה שבפועל עובד עכשיו
 let tabAudio=false;
 let ICE=null,linkKey='',HCT=new Set(),HICE='';
@@ -37,7 +54,7 @@ function el(t,css,txt){const e=document.createElement(t);if(css)e.style.cssText=
 
 /* ---------- אזור המשחק: הקנבס הגדול ביותר וכל מה שמעליו ---------- */
 function region(){
-  if(capMode==='tab')return{left:0,top:0,width:innerWidth,height:innerHeight,right:innerWidth,bottom:innerHeight};
+  if(capMode==='tab'){if(FRAME&&cropped){const b=boxRect();if(b)return b;}return{left:0,top:0,width:innerWidth,height:innerHeight,right:innerWidth,bottom:innerHeight};}
   let best=null,ba=0;
   for(const c of document.querySelectorAll('canvas')){if(c===comp||c===mark)continue;const r=c.getBoundingClientRect();const a=r.width*r.height;if(a>ba){ba=a;best=r;}}
   return best;
@@ -104,6 +121,8 @@ async function startTab(){
   const ds=vt&&vt.getSettings?vt.getSettings().displaySurface:'browser';
   if(!vt||(ds&&ds!=='browser')){for(const t of ms.getTracks())t.stop();throw new Error('notab');}
   try{vt.contentHint='motion';}catch(e){}
+  cropped=false;
+  if(FRAME&&window.CropTarget&&vt.cropTo){try{await vt.cropTo(await CropTarget.fromElement(document.getElementById('box')));cropped=true;}catch(e){}}
   vt.addEventListener('ended',()=>{if(stream&&stream.getVideoTracks()[0]===vt&&state!=='off'){setState('paused');panel&&(panel.style.display='block');}});
   tabAudio=ms.getAudioTracks().length>0;
   const tracks=[vt,...ms.getAudioTracks()];
@@ -131,10 +150,12 @@ function stopCam(){hideMe();if(!cam)return;const s=cam;cam=null;for(const t of s
 /* העיגול מופיע גם אצל המטפל, באותו מקום ובאותו גודל שהילד רואה. המטפל יכול לגרור אותו, ולחיצה מגדילה או מקטינה */
 let me=null,meV=null,meSmall=false;
 function meLoad(){try{const o=JSON.parse(localStorage.getItem('rp-me')||'null');if(o&&typeof o.x==='number')return o;}catch(e){}return null;}
-function meSize(){return Math.round(Math.min(innerHeight*(meSmall?0.13:0.24),innerWidth*(meSmall?0.18:0.3)));}
-function mePlace(x,y){const w=meSize();me.style.width=me.style.height=w+'px';
-  x=Math.max(0,Math.min(innerWidth-w,x));y=Math.max(0,Math.min(innerHeight-w,y));me.style.left=x+'px';me.style.top=y+'px';}
-function meSave(){try{const r=me.getBoundingClientRect();localStorage.setItem('rp-me',JSON.stringify({x:(r.left+r.width/2)/innerWidth,y:(r.top+r.height/2)/innerHeight,s:meSmall?1:0}));}catch(e){}sendMe();}
+function area(){if(FRAME){const b=boxRect();if(b)return b;}return{left:0,top:0,width:innerWidth,height:innerHeight};}
+function meSize(){const A=area();return Math.round(Math.min(A.height*(meSmall?0.13:0.24),A.width*(meSmall?0.18:0.3)));}
+function mePlace(x,y){const w=meSize(),A=area();me.style.width=me.style.height=w+'px';
+  x=Math.max(A.left,Math.min(A.left+A.width-w,x));y=Math.max(A.top,Math.min(A.top+A.height-w,y));me.style.left=x+'px';me.style.top=y+'px';}
+function meFromSaved(L){const A=area(),w=meSize();mePlace(A.left+L.x*A.width-w/2,A.top+L.y*A.height-w/2);}
+function meSave(){try{const r=me.getBoundingClientRect(),A=area();localStorage.setItem('rp-me',JSON.stringify({x:(r.left+r.width/2-A.left)/A.width,y:(r.top+r.height/2-A.top)/A.height,s:meSmall?1:0}));}catch(e){}sendMe();}
 function sendMe(){if(!me||!conn||!conn.open||capMode==='tab')return;const R=region();if(!R)return;const r=me.getBoundingClientRect();
   conn.send({t:'cp',x:+((r.left-R.left)/R.width).toFixed(4),y:+((r.top-R.top)/R.height).toFixed(4),w:+(r.width/R.width).toFixed(4)});}
 function showMe(s){
@@ -143,8 +164,8 @@ function showMe(s){
     me.className='rp-me';me.title='אפשר לגרור. לחיצה מגדילה או מקטינה';
     meV=el('video','width:100%;height:100%;object-fit:cover;pointer-events:none');meV.muted=true;meV.playsInline=true;meV.autoplay=true;
     me.appendChild(meV);document.body.appendChild(me);
-    const L=meLoad();meSmall=!!(L&&L.s);const w=meSize();
-    if(L)mePlace(L.x*innerWidth-w/2,L.y*innerHeight-w/2);else mePlace(innerWidth-w-16,innerHeight-w-16);
+    const L=meLoad();meSmall=!!(L&&L.s);const w=meSize(),A=area();
+    if(L)meFromSaved(L);else mePlace(A.left+A.width-w-16,A.top+A.height-w-16);
     let d=null,moved=false;
     me.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();const r=me.getBoundingClientRect();d={dx:e.clientX-r.left,dy:e.clientY-r.top,x0:e.clientX,y0:e.clientY};moved=false;try{me.setPointerCapture(e.pointerId);}catch(_){}});
     me.addEventListener('pointermove',e=>{if(!d)return;e.stopPropagation();if(Math.abs(e.clientX-d.x0)+Math.abs(e.clientY-d.y0)>8)moved=true;if(moved)mePlace(e.clientX-d.dx,e.clientY-d.dy);});
@@ -155,8 +176,8 @@ function showMe(s){
   meV.srcObject=s;meV.play().catch(()=>{});me.style.display='block';sendMe();
 }
 function hideMe(){if(me){me.style.display='none';if(meV)meV.srcObject=null;}if(conn&&conn.open)conn.send({t:'cp',off:1});}
-addEventListener('resize',()=>{if(!me||me.style.display==='none')return;const r=me.getBoundingClientRect();const L=meLoad();const w=meSize();
-  if(L)mePlace(L.x*innerWidth-w/2,L.y*innerHeight-w/2);else mePlace(r.left,r.top);sendMe();});
+addEventListener('resize',()=>setTimeout(()=>{if(!me||me.style.display==='none')return;const r=me.getBoundingClientRect();const L=meLoad();
+  if(L)meFromSaved(L);else mePlace(r.left,r.top);sendMe();},30));
 let markRaf=0;
 function markLoop(){cancelAnimationFrame(markRaf);const f=()=>{markRaf=requestAnimationFrame(f);if(capMode!=='tab')return;drawKidMark(region(),true);};f();}
 
@@ -183,7 +204,7 @@ addEventListener('pointermove',e=>{if(e.isTrusted){ME.x=e.clientX;ME.y=e.clientY
 addEventListener('pointerdown',e=>{if(e.isTrusted){ME.x=e.clientX;ME.y=e.clientY;ME.t=performance.now();}},true);
 
 /* ---------- הלחיצות של הילד נכנסות למשחק ---------- */
-let kidTarget=null,kidCap=null;
+let kidTarget=null,kidCap=null,KD=false;
 // משחקים שתופסים את האצבע (גרירה) — עבור האצבע של הילד מדמים את זה בעצמנו
 const KID_PID=77,oSet=Element.prototype.setPointerCapture,oRel=Element.prototype.releasePointerCapture,oHas=Element.prototype.hasPointerCapture;
 Element.prototype.setPointerCapture=function(id){if(id===KID_PID){kidCap=this;return;}return oSet.call(this,id);};
@@ -194,23 +215,33 @@ function fire(type,x,y){
   const R=region();if(!R)return;
   const cx=R.left+x*R.width, cy=R.top+y*R.height;
   KID.x=cx;KID.y=cy;KID.t=performance.now();
+  if(type==='d')KID.taps.push({x:cx,y:cy,t:performance.now()});
+  KID.down=type==='d'?true:(type==='u'?false:KID.down);
+  if(type==='d'&&document.elementsFromPoint(cx,cy).some(e=>e.closest&&e.closest('.rp-b,.rp-p')))return; // הכפתורים של המטפל
+  let gx=cx,gy=cy;
+  if(FRAME){const B=boxRect(),w=GW();if(!B||!w)return;gx=(cx-B.left)/B.width*w.innerWidth;gy=(cy-B.top)/B.height*w.innerHeight;
+    if(type==='d'&&(gx<0||gy<0||gx>w.innerWidth||gy>w.innerHeight))return;
+    gx=Math.max(0,Math.min(w.innerWidth-1,gx));gy=Math.max(0,Math.min(w.innerHeight-1,gy));}
+  const G=GAME();if(G)G.dispatch(type,gx,gy);
+}
+function dispatch(type,cx,cy){
   const hit=document.elementsFromPoint(cx,cy).find(e=>!ours(e))||null; // מתחת לעיגול של המטפל — ישר למשחק
-  let t=(kidCap&&kidCap.isConnected)?kidCap:((type==='m'&&kidTarget&&KID.down)?kidTarget:hit);
+  let t=(kidCap&&kidCap.isConnected)?kidCap:((type==='m'&&kidTarget&&KD)?kidTarget:hit);
   if(!t)return;
   if(type==='d'&&ours(t))return;               // הילד לא יכול ללחוץ על הכפתורים של המטפל
   if(type!=='d'&&ours(t)&&!kidTarget)return;
   const base={bubbles:true,cancelable:true,composed:true,clientX:cx,clientY:cy,screenX:cx,screenY:cy,pointerId:KID_PID,pointerType:'mouse',isPrimary:false,view:window};
   if(type==='d'){
     kidCap=null;
-    kidTarget=t;KID.down=true;KID.taps.push({x:cx,y:cy,t:performance.now()});
+    kidTarget=t;KD=true;
     t.dispatchEvent(new PointerEvent('pointerdown',{...base,button:0,buttons:1}));
     t.dispatchEvent(new MouseEvent('mousedown',{...base,button:0,buttons:1}));
     if(t.tagName==='INPUT'||t.tagName==='TEXTAREA'){try{t.focus();}catch(e){}}
   }else if(type==='m'){
-    t.dispatchEvent(new PointerEvent('pointermove',{...base,button:-1,buttons:KID.down?1:0}));
-    t.dispatchEvent(new MouseEvent('mousemove',{...base,buttons:KID.down?1:0}));
+    t.dispatchEvent(new PointerEvent('pointermove',{...base,button:-1,buttons:KD?1:0}));
+    t.dispatchEvent(new MouseEvent('mousemove',{...base,buttons:KD?1:0}));
   }else if(type==='u'){
-    const down=kidTarget;KID.down=false;kidTarget=null;
+    const down=kidTarget;KD=false;kidTarget=null;
     t.dispatchEvent(new PointerEvent('pointerup',{...base,button:0,buttons:0}));
     t.dispatchEvent(new MouseEvent('mouseup',{...base,button:0,buttons:0}));
     const cap=kidCap;kidCap=null;
@@ -247,9 +278,23 @@ function keyIn(m){
   else if(k==='Enter'&&tgt.tagName==='INPUT'&&tgt.form){try{tgt.form.requestSubmit();}catch(_){}}
 }
 function textIn(m){const e=document.activeElement;if(typeof m.s!=='string')return;if(m.del){for(let i=0;i<Math.min(50,+m.del||1);i++)typeInto(e,'',true);}else typeInto(e,m.s.slice(0,200),false);}
+function kbNow(){return isText(document.activeElement)&&!ours(document.activeElement);}
+function kbReport(){const h=HOST();if(h)h.kb(kbNow());}
+addEventListener('focusin',()=>setTimeout(kbReport,0),true);addEventListener('focusout',()=>setTimeout(kbReport,0),true);
+// הצד של המשחק: מה שהמטפל (או המסגרת) קורא לו
+window.__rpGame={dispatch,keyIn,textIn,kb:kbNow};
+if(INNER){
+  // הסמן של המטפל בתוך המשחק — מדווחים למסגרת כדי שתצייר אותו לילד
+  const mv=e=>{if(!e.isTrusted)return;const h=HOST();if(h)h.me(e.clientX/innerWidth,e.clientY/innerHeight);};
+  addEventListener('pointermove',mv,true);addEventListener('pointerdown',mv,true);
+  try{document.title&&window.parent.postMessage({rpTitle:document.title},location.origin);}catch(e){}
+  return; // בתוך המסגרת אין חיבור ואין כפתורים — הכול אצל המסגרת
+}
+/* ---------- הצד של המטפל ---------- */
 let kbOn=false;
-function kbState(){const on=isText(document.activeElement)&&!ours(document.activeElement);if(on!==kbOn){kbOn=on;conn&&conn.send({t:'kb',on:on?1:0});}}
-addEventListener('focusin',()=>setTimeout(kbState,0),true);addEventListener('focusout',()=>setTimeout(kbState,0),true);
+function setKb(on){on=!!on;if(on!==kbOn){kbOn=on;conn&&conn.send({t:'kb',on:on?1:0});}}
+function kbState(){const G=GAME();setKb(G&&G.kb());}
+window.__rpHost={kb:setKb,me(x,y){const B=FRAME?boxRect():null;if(!B)return;ME.x=B.left+x*B.width;ME.y=B.top+y*B.height;ME.t=performance.now();}};
 
 /* ---------- חיבור ---------- */
 let sig=null,room=null,conn=null,pc=null,dc=null,kidSess='',hostSess='',latency=0,state='off',joinT=0,joinTO=0,candOut=[],candT=0,remoteSet=false,candIn=[];
@@ -350,8 +395,8 @@ function onData(m){
   else if(m.t==='ping'){conn&&conn.send({t:'pong',s:m.s});}
   else if(m.t==='lat'){latency=+m.v||0;render();}
   else if(m.t==='again'){makeOffer(false);}
-  else if(m.t==='k'){keyIn(m);}
-  else if(m.t==='txt'){textIn(m);}
+  else if(m.t==='k'){const G=GAME();G&&G.keyIn(m);}
+  else if(m.t==='txt'){const G=GAME();G&&G.textIn(m);}
 }
 function endRoom(){
   state='off';
@@ -369,7 +414,7 @@ function endRoom(){
   render();
 }
 function link(){
-  const base=new URL('join.html',location.href);base.searchParams.set('v','11');
+  const base=new URL('join.html',location.href);base.searchParams.set('v','12');
   base.searchParams.set('r',room);
   for(const k of ['sigurl'])if(Q.get(k))base.searchParams.set(k,Q.get(k));
   for(const k of ['turn','relay','noturn'])if(Q.get(k))base.searchParams.set(k,Q.get(k));

@@ -36,8 +36,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 <div id="dg" style="position:fixed;bottom:12px;right:12px;font-size:12px;opacity:.55;direction:rtl;pointer-events:none"></div>
 <div id="slow" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(42,24,34,.94);z-index:5;text-align:center;padding:24px;font-size:clamp(20px,4vw,30px);font-weight:800"><div>לא מצליחים להתחבר מהרשת הזאת 😕</div><div style="font-size:.7em;font-weight:600;opacity:.85">ממשיכים לנסות ברקע. אפשר בינתיים לשחק בשיתוף מסך רגיל.</div></div>
 <div id="end">המשחק הסתיים. תודה ששיחקת! 🎉</div>
-<script src="net.js?v=11"></script>
-<script src="sigc.js?v=11"></script>
+<script src="net.js?v=12"></script>
+<script src="sigc.js?v=12"></script>
 <script>
 'use strict';
 const Q=new URLSearchParams(location.search), ROOM=(Q.get('r')||'').replace(/[^a-z0-9]/g,''), SIG=Q.get('sig');
